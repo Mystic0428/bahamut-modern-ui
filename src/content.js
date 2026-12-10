@@ -1293,20 +1293,67 @@
       return byName?.nextElementSibling || byName || null;
     };
 
-    const align = () => {
-      const target = findTarget();
-      if (!target) return;
-      const rect = target.getBoundingClientRect();
-      // Only correct if the target's top is actually hidden behind the top nav bar (or slightly above viewport)
-      if (rect.top >= -200 && rect.top < NAV_OFFSET - 4) {
-        window.scrollBy({ top: rect.top - NAV_OFFSET, behavior: 'instant' });
+    const target = findTarget();
+    if (!target) return;
+
+    let stopped = false;
+    let stopTimer = null;
+    let resizeObserver = null;
+
+    const stopTracking = () => {
+      if (stopped) return;
+      stopped = true;
+      if (stopTimer) clearTimeout(stopTimer);
+      if (resizeObserver) resizeObserver.disconnect();
+      window.removeEventListener('wheel', stopTracking);
+      window.removeEventListener('touchstart', stopTracking);
+      window.removeEventListener('pointerdown', stopTracking);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('load', onWindowLoad);
+    };
+
+    const onKeyDown = (e) => {
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) {
+        stopTracking();
       }
     };
 
-    requestAnimationFrame(() => {
+    const align = () => {
+      if (stopped) return;
+      const rect = target.getBoundingClientRect();
+      const delta = rect.top - NAV_OFFSET;
+      if (Math.abs(delta) > 2) {
+        window.scrollBy({ top: delta, behavior: 'instant' });
+      }
+    };
+
+    const onWindowLoad = () => {
       align();
-      setTimeout(align, 180);
-    });
+      setTimeout(() => {
+        align();
+        stopTracking();
+      }, 350);
+    };
+
+    window.addEventListener('wheel', stopTracking, { passive: true });
+    window.addEventListener('touchstart', stopTracking, { passive: true });
+    window.addEventListener('pointerdown', stopTracking, { passive: true });
+    window.addEventListener('keydown', onKeyDown, { passive: true });
+    window.addEventListener('load', onWindowLoad, { once: true });
+
+    // Keep target pinned below nav while images/embeds/ads above it finish loading
+    const center = document.querySelector('.main-container__center') || document.body;
+    if (typeof ResizeObserver === 'function' && center) {
+      resizeObserver = new ResizeObserver(() => {
+        align();
+      });
+      resizeObserver.observe(center);
+    }
+
+    align();
+    requestAnimationFrame(align);
+    setTimeout(align, 150);
+    stopTimer = setTimeout(stopTracking, 3500);
   }
 
   function init() {
