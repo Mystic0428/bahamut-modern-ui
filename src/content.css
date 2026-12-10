@@ -434,6 +434,25 @@ html[data-theme="dark"] #div-gpt-ad-1489070677458-0:not(:has(iframe[data-load-co
 }
 
 /* =========================================================
+ * Anchor Jump Offset (Account for 44px Topbar + 40px Sticky Bar + 12px Gap)
+ * ========================================================= */
+html {
+  scroll-padding-top: 96px !important;
+}
+
+.main-container__center > a[name] {
+  display: block !important;
+  height: 0 !important;
+  scroll-margin-top: 96px !important;
+}
+
+.main-container__center section.c-section[id^="post_"],
+.main-container__center section.c-section[id^="disable_"],
+.main-container__center [id^="Commendcontent_"] {
+  scroll-margin-top: 96px !important;
+}
+
+/* =========================================================
  * Sticky Header Behind #BH-menu-path (Preserve Native Scroll-Up/Down Behavior)
  * Moves .c-fixed-header--scroll into #BH-menu-path's 40px slot at z-index: 89
  * (right behind #BH-menu-path's z-index: 90), so:

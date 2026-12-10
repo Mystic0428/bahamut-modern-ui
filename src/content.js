@@ -1278,12 +1278,44 @@
     });
   }
 
+  function fixInitialAnchorOffset() {
+    const rawHash = location.hash ? decodeURIComponent(location.hash.slice(1)) : '';
+    if (!rawHash) return;
+
+    const NAV_OFFSET = 96;
+    const findTarget = () => {
+      const byId = document.getElementById(rawHash);
+      if (byId) return byId;
+      const byPostId = /^\d+$/.test(rawHash) ? document.getElementById(`post_${rawHash}`) : null;
+      if (byPostId) return byPostId;
+      const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(rawHash) : rawHash.replace(/"/g, '\\"');
+      const byName = document.querySelector(`a[name="${escaped}"]`);
+      return byName?.nextElementSibling || byName || null;
+    };
+
+    const align = () => {
+      const target = findTarget();
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      // Only correct if the target's top is actually hidden behind the top nav bar (or slightly above viewport)
+      if (rect.top >= -200 && rect.top < NAV_OFFSET - 4) {
+        window.scrollBy({ top: rect.top - NAV_OFFSET, behavior: 'instant' });
+      }
+    };
+
+    requestAnimationFrame(() => {
+      align();
+      setTimeout(align, 180);
+    });
+  }
+
   function init() {
     initStickyHeaderSwap();
     initTwitterCardsOnPage();
     initQuickReplyModal();
     initAutoPager();
     initNoticePreviewDialog();
+    fixInitialAnchorOffset();
   }
 
   if (document.readyState === 'loading') {
