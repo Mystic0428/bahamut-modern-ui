@@ -1249,7 +1249,8 @@
       }
     }
 
-    // Intercept left-clicks on forum Co.php / C.php links inside .notice-popover
+    // Intercept left-clicks on single-floor Co.php links inside .notice-popover;
+    // keep multi-post C.php links ("在 ... 中有了新的回應") opening in a new tab natively.
     noticePopover.addEventListener('click', (e) => {
       if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       const link = e.target.closest('a.member-service__content');
@@ -1265,7 +1266,7 @@
         return;
       }
 
-      if (parsed.origin !== 'https://forum.gamer.com.tw' || !/^\/(?:Co|C)\.php$/i.test(parsed.pathname)) {
+      if (parsed.origin !== 'https://forum.gamer.com.tw' || !/^\/Co\.php$/i.test(parsed.pathname)) {
         return;
       }
 
