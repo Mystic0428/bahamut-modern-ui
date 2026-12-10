@@ -915,6 +915,7 @@
 
     function setAutoPagerEnabled(enabled) {
       autoPagerEnabled = Boolean(enabled);
+      document.body.classList.add('bb-pager-ready');
       if (autoPagerEnabled && pageBtn) {
         document.body.classList.add('bb-autopager-active');
         bottomObserver.observe(bottomBar);

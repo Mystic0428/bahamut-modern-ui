@@ -253,6 +253,11 @@ section.c-section:has(> .c-section__main.popular) {
 /* =========================================================
  * Bidirectional Infinite Scroll (Auto-Pager)
  * ========================================================= */
+body:not(.bb-pager-ready) section.c-section:has(> .c-section__main.page) {
+  visibility: hidden;
+  animation: bb-fouc-fallback 2.5s linear forwards;
+}
+
 body.bb-autopager-active section.c-section:has(> .c-section__main.page) {
   display: none !important;
 }
@@ -526,6 +531,90 @@ html[data-theme="dark"] #div-gpt-ad-1489070677458-0:not(:has(iframe[data-load-co
 /* Full-width deleted / disabled post cards (.c-disable) */
 .main-container__center > section.c-section > .c-section__main.c-disable {
   border-radius: 12px !important;
+}
+
+/* =========================================================
+ * Pre-Render Post Card Skeleton (document_start -> document_end FOUC Guard)
+ * ========================================================= */
+@keyframes bb-fouc-fallback {
+  0%, 99% {
+    visibility: hidden;
+    opacity: 0;
+  }
+  100% {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
+@keyframes bb-fouc-hide-skeleton {
+  0%, 99% {
+    visibility: visible;
+  }
+  100% {
+    visibility: hidden;
+  }
+}
+
+@keyframes bb-sk-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.48;
+  }
+}
+
+.main-container__center section.c-section[id^="post_"]:not(.bb-x-card) > .c-section__main.c-post {
+  position: relative !important;
+  min-height: 200px !important;
+}
+
+.main-container__center section.c-section[id^="post_"]:not(.bb-x-card) > .c-section__main.c-post > * {
+  visibility: hidden;
+  opacity: 0;
+  animation: bb-fouc-fallback 2.5s linear forwards;
+}
+
+.main-container__center section.c-section[id^="post_"]:not(.bb-x-card) > .c-section__main.c-post::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  --bb-sk-c: #e7e9ec;
+  background-repeat: no-repeat;
+  background-image:
+    radial-gradient(circle 21px at 21px 21px, var(--bb-sk-c) 98%, transparent 100%),
+    linear-gradient(var(--bb-sk-c), var(--bb-sk-c)),
+    linear-gradient(var(--bb-sk-c), var(--bb-sk-c)),
+    linear-gradient(var(--bb-sk-c), var(--bb-sk-c)),
+    linear-gradient(var(--bb-sk-c), var(--bb-sk-c)),
+    linear-gradient(var(--bb-sk-c), var(--bb-sk-c)),
+    linear-gradient(var(--bb-sk-c), var(--bb-sk-c));
+  background-size:
+    42px 42px,
+    150px 14px,
+    96px 11px,
+    58px 20px,
+    calc(100% - 40px) 14px,
+    calc(84% - 40px) 14px,
+    calc(60% - 40px) 14px;
+  background-position:
+    left 20px top 18px,
+    left 74px top 23px,
+    left 74px top 44px,
+    right 20px top 28px,
+    left 20px top 80px,
+    left 20px top 106px,
+    left 20px top 132px;
+  animation:
+    bb-sk-pulse 1.3s ease-in-out infinite,
+    bb-fouc-hide-skeleton 2.5s linear forwards;
+}
+
+html[data-theme="dark"] .main-container__center section.c-section[id^="post_"]:not(.bb-x-card) > .c-section__main.c-post::before {
+  --bb-sk-c: #303035;
 }
 
 /* =========================================================
