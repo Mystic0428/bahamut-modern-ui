@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "Better Baha",
+  "version": "0.7.0",
+  "description": "優化巴哈姆特介面：右側快速回覆彈窗、無刷新發文同步新樓層、移除延伸閱讀、可切換自動滾動載入／頁數切換、廣告 Skeleton 預留高度、寬敞通知與聊天選單、停用左側欄滑過展開。",
+  "permissions": [
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.gamer.com.tw/*"
+      ],
+      "css": ["src/notice.css"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*.gamer.com.tw/*"
+      ],
+      "js": ["src/global.js"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://forum.gamer.com.tw/C.php*",
+        "https://forum.gamer.com.tw/Co.php*"
+      ],
+      "css": ["src/content.css"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://forum.gamer.com.tw/C.php*",
+        "https://forum.gamer.com.tw/Co.php*"
+      ],
+      "js": ["src/content.js"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://forum.gamer.com.tw/C.php*",
+        "https://forum.gamer.com.tw/Co.php*"
+      ],
+      "js": ["src/page-bridge.js"],
+      "run_at": "document_end",
+      "world": "MAIN"
+    }
+  ]
+}

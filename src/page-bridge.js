@@ -1,0 +1,517 @@
+(() => {
+  'use strict';
+
+  function hydrateCommentListScoped(listEl, C) {
+    if (!listEl || !C) return;
+    try {
+      const comments = listEl.querySelectorAll('.reply-content__article > span.comment_content:not([data-formatted="yes"]), .comment_content:not([data-formatted="yes"])');
+      if (comments.length > 0 && typeof C.commentFormatter === 'function') {
+        C.commentFormatter(comments);
+      }
+    } catch (_) {}
+    try { C.bindReplyMenuTippy?.(listEl); } catch (_) {}
+    try { C.bindCommentGpBpListTippy?.(listEl); } catch (_) {}
+    try { C.bindCommentDateTippy?.(listEl); } catch (_) {}
+    try { window.GamerCard?.bind?.('.bb-notice-dialog-body'); } catch (_) {}
+  }
+
+  function bindDialogCommentControls(container, postEl, C) {
+    const replyFooter = postEl.querySelector('.c-post__footer.c-reply');
+    if (!replyFooter || replyFooter._bbDialogControlsBound) return;
+    replyFooter._bbDialogControlsBound = true;
+
+    const dialogBackdrop = container.closest('.bb-notice-dialog-backdrop') || document.body;
+    const commendList = replyFooter.querySelector('[id^="Commendlist_"]');
+    const moreReplyBtn = replyFooter.querySelector('.c-reply__head .more-reply');
+    const hideReplyBtn = replyFooter.querySelector('.c-reply__head .hide-reply');
+    const sortReplyBtn = postEl.querySelector('.bb-x-comments-header .sort-reply, .c-reply__head .sort-reply');
+    const sortReplyText = sortReplyBtn?.querySelector('.sort-reply-text');
+    const oldReplyBox = replyFooter.querySelector('.c-reply__head .old-reply');
+    const oldReplyLink = oldReplyBox?.querySelector('a');
+    const textarea = replyFooter.querySelector('.reply-input textarea.content-edit');
+
+    // Resolve bsn & snB without colliding with main-page IDs
+    let bsn = textarea?.dataset?.bsn || new URL(location.href).searchParams.get('bsn') || '';
+    let snB = textarea?.dataset?.snb || '';
+    const extendOnclick = moreReplyBtn?.getAttribute('onclick') || oldReplyLink?.getAttribute('onclick') || '';
+    const extendMatch = extendOnclick.match(/extendComment\(\s*(\d+)\s*,\s*(\d+)/);
+    if (extendMatch) {
+      bsn = extendMatch[1];
+      snB = extendMatch[2];
+    } else if (!snB && commendList?.id) {
+      snB = commendList.id.replace(/^Commendlist_/, '');
+    }
+
+    if (commendList) {
+      replyFooter._bbInitialCommentsHtml = commendList.innerHTML;
+      replyFooter._bbExpanded = false;
+      replyFooter._bbInitialSortDesc = window.Cookies?.get?.('ckFORUM_commentSort') === 'true';
+      replyFooter._bbSortDesc = replyFooter._bbInitialSortDesc;
+    }
+
+    // 1. Scoped expand / load older comments
+    let isLoadingMore = false;
+    async function expandComments(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (isLoadingMore || !commendList || !bsn || !snB) return;
+      isLoadingMore = true;
+
+      if (!replyFooter._bbExpanded) {
+        replyFooter._bbInitialCommentsHtml = commendList.innerHTML;
+      }
+
+      const isDesc = window.Cookies?.get?.('ckFORUM_commentSort') === 'true';
+      replyFooter._bbSortDesc = isDesc;
+      if (sortReplyText) {
+        sortReplyText.textContent = isDesc ? '排序：從新到舊' : '排序：從舊到新';
+      }
+
+      if (moreReplyBtn) {
+        moreReplyBtn.style.display = 'none';
+        moreReplyBtn.classList.add('is-hide');
+      }
+      if (hideReplyBtn) {
+        hideReplyBtn.classList.remove('is-hide');
+        hideReplyBtn.style.display = '';
+      }
+      sortReplyBtn?.classList.add('open');
+
+      try {
+        const nextSnC = oldReplyBox?.getAttribute('next') || '';
+        const params = new URLSearchParams({
+          bsn: String(bsn),
+          snB: String(snB),
+          returnHtml: '1'
+        });
+        if (nextSnC && nextSnC !== '0') {
+          params.set('next_snC', nextSnC);
+        }
+
+        const res = await fetch(`/ajax/moreCommend.php?${params.toString()}`, {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
+        const data = await res.json();
+
+        const htmlStr = Array.isArray(data?.html)
+          ? data.html.join('')
+          : typeof data?.html === 'string'
+            ? data.html
+            : '';
+
+        if (htmlStr) {
+          commendList.innerHTML = htmlStr;
+          hydrateCommentListScoped(commendList, C);
+        }
+
+        if (oldReplyBox) {
+          if (data?.next_snC) {
+            oldReplyBox.setAttribute('next', String(data.next_snC));
+            oldReplyBox.style.display = '';
+          } else {
+            oldReplyBox.setAttribute('next', '0');
+            oldReplyBox.style.display = 'none';
+          }
+        }
+        replyFooter._bbExpanded = true;
+      } catch (_) {
+        // Restore buttons on failure
+        if (!replyFooter._bbExpanded) {
+          if (moreReplyBtn) {
+            moreReplyBtn.classList.remove('is-hide');
+            moreReplyBtn.style.display = '';
+          }
+          if (hideReplyBtn) {
+            hideReplyBtn.classList.add('is-hide');
+            hideReplyBtn.style.display = 'none';
+          }
+          sortReplyBtn?.classList.remove('open');
+        }
+      } finally {
+        isLoadingMore = false;
+      }
+    }
+
+    if (moreReplyBtn) {
+      moreReplyBtn.removeAttribute('onclick');
+      moreReplyBtn.addEventListener('click', expandComments);
+    }
+    if (oldReplyLink) {
+      oldReplyLink.removeAttribute('onclick');
+      oldReplyLink.addEventListener('click', expandComments);
+    }
+
+    // 2. Scoped collapse comments
+    if (hideReplyBtn) {
+      hideReplyBtn.removeAttribute('onclick');
+      hideReplyBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!commendList) return;
+
+        if (typeof replyFooter._bbInitialCommentsHtml === 'string') {
+          commendList.innerHTML = replyFooter._bbInitialCommentsHtml;
+          if (Boolean(replyFooter._bbSortDesc) !== Boolean(replyFooter._bbInitialSortDesc)) {
+            const items = Array.from(commendList.querySelectorAll(':scope > .c-reply__item'));
+            if (items.length > 1) {
+              items.reverse().forEach((item) => commendList.appendChild(item));
+            }
+          }
+          hydrateCommentListScoped(commendList, C);
+        }
+
+        if (moreReplyBtn) {
+          moreReplyBtn.classList.remove('is-hide');
+          moreReplyBtn.style.display = '';
+        }
+        hideReplyBtn.classList.add('is-hide');
+        hideReplyBtn.style.display = 'none';
+        if (oldReplyBox) {
+          oldReplyBox.removeAttribute('next');
+          oldReplyBox.style.display = 'none';
+        }
+        sortReplyBtn?.classList.remove('open');
+        replyFooter._bbExpanded = false;
+      });
+    }
+
+    // 3. Scoped comment sort dropdown (native commentSortTippy only delegates on #BH-master)
+    if (sortReplyBtn && commendList && typeof window.tippy === 'function') {
+      const isDark =
+        document.documentElement.getAttribute('data-theme') === 'dark' ||
+        Boolean(window.Util?.Theme?.Dark?.applying?.());
+
+      window.tippy(sortReplyBtn, {
+        allowHTML: true,
+        placement: 'bottom-end',
+        interactive: true,
+        theme: isDark ? 'dark' : 'light',
+        trigger: 'click',
+        zIndex: 9999,
+        appendTo: () => dialogBackdrop,
+        content: '',
+        onShow(instance) {
+          const menu = document.createElement('div');
+          menu.className = 'dropdown-menu';
+          const ul = document.createElement('ul');
+
+          const options = [
+            { label: '從舊到新', desc: false },
+            { label: '從新到舊', desc: true }
+          ];
+
+          for (const opt of options) {
+            const li = document.createElement('li');
+            const a = document.createElement('a');
+            a.href = 'javascript:;';
+            a.textContent = opt.label;
+            a.addEventListener('click', (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+
+              const prevDesc = Boolean(replyFooter._bbSortDesc);
+              if (opt.desc) {
+                window.Cookies?.set?.('ckFORUM_commentSort', true, {
+                  expires: 365,
+                  domain: 'forum.gamer.com.tw'
+                });
+              } else {
+                window.Cookies?.remove?.('ckFORUM_commentSort', {
+                  domain: 'forum.gamer.com.tw'
+                });
+              }
+
+              if (opt.desc !== prevDesc) {
+                const items = Array.from(commendList.querySelectorAll(':scope > .c-reply__item'));
+                if (items.length > 1) {
+                  items.reverse().forEach((item) => commendList.appendChild(item));
+                }
+                replyFooter._bbSortDesc = opt.desc;
+              }
+
+              if (sortReplyText) {
+                sortReplyText.textContent = `排序：${opt.label}`;
+              }
+              instance.hide();
+            });
+            li.appendChild(a);
+            ul.appendChild(li);
+          }
+
+          menu.appendChild(ul);
+          instance.setContent(menu);
+        }
+      });
+    }
+
+    // 4. Direct image upload button handler (works reliably inside dialog + uses post's own bsn)
+    const insertImgBtn = replyFooter.querySelector('.c-reply__editor .comment_icon a[title="插入圖片"]');
+    if (insertImgBtn && !insertImgBtn._bbInsertImgBound) {
+      insertImgBtn._bbInsertImgBound = true;
+      insertImgBtn.removeAttribute('onclick');
+      insertImgBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (window.User?.Login?.requireLoginIframe && !window.User.Login.requireLoginIframe()) {
+          return;
+        }
+
+        const targetTextarea = insertImgBtn.closest('.reply-input')?.querySelector('textarea.content-edit');
+        const targetBsn = +(targetTextarea?.dataset?.bsn || bsn || new URL(location.href).searchParams.get('bsn') || 0);
+
+        if (window.Bahamut?.TruthImage && targetTextarea) {
+          const truth = new window.Bahamut.TruthImage({
+            action: window.Bahamut.TruthImage.ACTION_FORUM_INSERT,
+            bsn: targetBsn
+          });
+          truth.setEditor(targetTextarea);
+          truth.showDialog();
+        } else if (typeof C.insertImage === 'function') {
+          C.insertImage(insertImgBtn);
+        }
+      });
+    }
+  }
+
+  function ensureDialogStickerDelegate(container) {
+    if (!container || container._bbStickerInit) return;
+    if (!window.Bahamut?.Sticker || !window.jQuery) return;
+    container._bbStickerInit = true;
+
+    const dialogBackdrop = container.closest('.bb-notice-dialog-backdrop') || document.body;
+    try {
+      new window.Bahamut.Sticker(
+        '.gif_box',
+        (ref) => ({
+          insertType: window.Bahamut.Sticker.INSERT_TYPE_URL,
+          editor: window.jQuery(ref).parents('.reply-input').find('.content-edit').get(0)
+        }),
+        {
+          delegateTargets: container,
+          appendTo: dialogBackdrop,
+          onInsert: (tippyRef, url) => {
+            try {
+              window.Forum?.Common?.insertStickerGa4Event?.('C頁', tippyRef, url);
+            } catch (_) {}
+          }
+        }
+      );
+    } catch (_) {
+      container._bbStickerInit = false;
+    }
+  }
+
+  // 1. Hydrate dynamically auto-loaded posts (or posts inside notification preview dialog)
+  window.addEventListener('bb:hydrate-posts', (event) => {
+    const postIds = event?.detail?.postIds;
+    const containerSelector = event?.detail?.containerSelector;
+
+    const C = window.Forum?.C;
+    if (!C) return;
+
+    const postEls = [];
+    let container = null;
+    if (containerSelector) {
+      container = document.querySelector(containerSelector);
+      if (container) {
+        postEls.push(...container.querySelectorAll('section.c-section[id^="post_"]'));
+      }
+    } else if (Array.isArray(postIds) && postIds.length > 0) {
+      for (const id of postIds) {
+        const el = document.getElementById(id);
+        if (el) postEls.push(el);
+      }
+    }
+
+    if (postEls.length === 0) return;
+
+    const isNoticeDialog = Boolean(container && container.classList.contains('bb-notice-dialog-body'));
+    if (isNoticeDialog) {
+      ensureDialogStickerDelegate(container);
+    }
+
+    for (const postEl of postEls) {
+      try {
+        const comments = postEl.querySelectorAll('.comment_content:not([data-formatted="yes"])');
+        if (comments.length > 0 && typeof C.commentFormatter === 'function') {
+          C.commentFormatter(comments);
+        }
+      } catch (_) {}
+
+      try {
+        const inputs = postEl.querySelectorAll('.reply-input > .content-edit');
+        if (inputs.length > 0 && typeof C.initCommentInput === 'function') {
+          C.initCommentInput(inputs);
+        }
+      } catch (_) {}
+
+      try {
+        if (typeof C.bindReplyMenuTippy === 'function') {
+          C.bindReplyMenuTippy(postEl);
+        }
+      } catch (_) {}
+
+      if (isNoticeDialog) {
+        try {
+          bindDialogCommentControls(container, postEl, C);
+        } catch (_) {}
+      }
+    }
+
+    // Idempotent global tippy binders (they filter by :not([aria-expanded]))
+    try { C.bindOptionMenuTippy?.(); } catch (_) {}
+    try { C.bindPostInfoTippy?.(); } catch (_) {}
+    try { C.bindGpBpListTippy?.(); } catch (_) {}
+    try { C.bindCommentGpBpListTippy?.(); } catch (_) {}
+    try { C.bindCommentDateTippy?.(); } catch (_) {}
+  });
+
+  // 2. Refresh hidden CSRF/double-post tokens on document.frm from newly fetched C.php HTML
+  function applyFormTokens(tokens) {
+    const frm = document.forms?.frm || document.querySelector('form[name="frm"]');
+    if (!frm || !tokens) return;
+    if (tokens.code && frm.elements?.code) {
+      frm.elements.code.value = tokens.code;
+    }
+    if (tokens.pwd && frm.elements?.pwd) {
+      frm.elements.pwd.value = tokens.pwd;
+    }
+  }
+
+  window.addEventListener('bb:refresh-form-tokens', (event) => {
+    applyFormTokens(event?.detail);
+  });
+
+  // 3. Intercept document.frm.submit() so posting does NOT force a full page reload
+  function extractRedirectToCPage(html, finalUrl) {
+    if (finalUrl && /\/C\.php/i.test(finalUrl)) {
+      return finalUrl;
+    }
+
+    // Check <meta http-equiv="refresh" content="...;url=...">
+    const metaMatch = html.match(/<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url=([^"'>\s]+)/i);
+    if (metaMatch && /C\.php/i.test(metaMatch[1])) {
+      return new URL(metaMatch[1].replace(/&amp;/g, '&'), location.href).toString();
+    }
+
+    // Check JS redirect: location.href = 'C.php?...' or location.replace('C.php?...')
+    const jsMatch = html.match(/(?:window\.)?location(?:\.href\s*=|\.replace\()\s*['"]([^'"]*C\.php[^'"]*)['"]/i);
+    if (jsMatch) {
+      return new URL(jsMatch[1].replace(/&amp;/g, '&'), location.href).toString();
+    }
+
+    return null;
+  }
+
+  function extractErrorMessage(html) {
+    const alertMatch = html.match(/(?:Dialogify\.)?alert\(\s*['"]([^'"]+)['"]\s*\)/);
+    if (alertMatch) return alertMatch[1];
+
+    try {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const msgEl = doc.querySelector('.MSG-list8C, .BH-lbox, .c-section__main p');
+      const text = msgEl?.textContent?.trim();
+      if (text && text.length < 300) return text;
+    } catch (_) {}
+
+    return '發文失敗，請稍後再試。';
+  }
+
+  function clearEditorAfterPost() {
+    try {
+      const rte = window.bahaRte;
+      if (rte) {
+        rte.onpost = 0;
+        if (typeof rte.setRteContent === 'function') {
+          rte.setRteContent('<div><br></div>');
+        } else if (rte.doc?.body) {
+          rte.doc.body.innerHTML = '<div><br></div>';
+        }
+        if (rte.source) {
+          rte.source.value = '';
+        }
+        try { rte.toolbar?.refreshContent?.(); } catch (_) {}
+      }
+    } catch (_) {}
+
+    const source = document.getElementById('source');
+    if (source) source.value = '';
+  }
+
+  function installNoReloadPost() {
+    const frm = document.forms?.frm || document.querySelector('form[name="frm"]');
+    if (!frm || frm._bbNoReloadInstalled) return;
+    frm._bbNoReloadInstalled = true;
+
+    frm.submit = async function bbAjaxSubmit() {
+      window.dispatchEvent(new CustomEvent('bb:post-submitting'));
+
+      try {
+        const formData = new FormData(frm);
+        const params = new URLSearchParams();
+        for (const [k, v] of formData.entries()) {
+          params.append(k, String(v));
+        }
+
+        const res = await fetch(frm.action, {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'
+          },
+          body: params.toString()
+        });
+
+        const html = await res.text();
+        const targetUrl = extractRedirectToCPage(html, res.url);
+
+        if (!res.ok || !targetUrl) {
+          const errMsg = extractErrorMessage(html);
+          if (window.bahaRte) window.bahaRte.onpost = 0;
+          window.dispatchEvent(new CustomEvent('bb:post-failed', { detail: { message: errMsg } }));
+          if (window.Dialogify?.alert) {
+            window.Dialogify.alert(errMsg);
+          } else {
+            window.alert(errMsg);
+          }
+          return;
+        }
+
+        // If fetch already landed on C.php, immediately refresh tokens from it
+        if (/\/C\.php/i.test(res.url)) {
+          try {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const newFrm = doc.querySelector('form[name="frm"]');
+            if (newFrm) {
+              applyFormTokens({
+                code: newFrm.querySelector('input[name="code"]')?.value,
+                pwd: newFrm.querySelector('input[name="pwd"]')?.value
+              });
+            }
+          } catch (_) {}
+        }
+
+        clearEditorAfterPost();
+        window.dispatchEvent(new CustomEvent('bb:post-succeeded', { detail: { targetUrl } }));
+      } catch (err) {
+        if (window.bahaRte) window.bahaRte.onpost = 0;
+        const msg = `發文連線失敗：${err?.message || '網路錯誤'}`;
+        window.dispatchEvent(new CustomEvent('bb:post-failed', { detail: { message: msg } }));
+        if (window.Dialogify?.alert) {
+          window.Dialogify.alert(msg);
+        } else {
+          window.alert(msg);
+        }
+      }
+    };
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', installNoReloadPost, { once: true });
+  } else {
+    installNoReloadPost();
+  }
+})();

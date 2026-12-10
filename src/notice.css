@@ -1,0 +1,380 @@
+/* Better Baha - Spacious Notification Popover (applies across *.gamer.com.tw) */
+
+.notice-popover.member-service {
+  width: min(460px, calc(100vw - 24px)) !important;
+  max-width: 460px !important;
+  right: 12px !important;
+  top: 50px !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.2) !important;
+  border: 1px solid rgba(0, 0, 0, 0.1) !important;
+}
+
+html[data-theme="dark"] .notice-popover.member-service {
+  border-color: #3a3a3e !important;
+  box-shadow: 0 14px 42px rgba(0, 0, 0, 0.62) !important;
+}
+
+/* Tab Header */
+.notice-popover .notice-popover__row {
+  height: 44px !important;
+  display: flex !important;
+  align-items: stretch !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08) !important;
+  padding: 0 !important;
+}
+
+html[data-theme="dark"] .notice-popover .notice-popover__row {
+  border-bottom-color: #353538 !important;
+}
+
+/* Replace fixed-pixel inline .tab__line with responsive active tab border */
+.notice-popover .notice-popover__row .tab__line {
+  display: none !important;
+}
+
+.notice-popover .notice-popover__item {
+  flex: 1 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 100% !important;
+  padding: 0 12px !important;
+  border-bottom: 2px solid transparent !important;
+  box-sizing: border-box !important;
+  transition: color 0.15s ease, border-color 0.15s ease !important;
+}
+
+.notice-popover .notice-popover__item.is-active {
+  border-bottom-color: #117e96 !important;
+}
+
+html[data-theme="dark"] .notice-popover .notice-popover__item.is-active {
+  border-bottom-color: #32b8c6 !important;
+}
+
+.notice-popover .notice-popover__tab {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+}
+
+/* Scrollable Container */
+.notice-popover .member-service__container {
+  height: auto !important;
+  max-height: none !important;
+}
+
+.notice-popover .member-service__wrapper {
+  height: auto !important;
+  max-height: min(620px, calc(100vh - 160px)) !important;
+  overflow-y: auto !important;
+  padding: 4px 0 !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.22) transparent;
+}
+
+html[data-theme="dark"] .notice-popover .member-service__wrapper {
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+/* Individual Notification Items */
+.notice-popover .member-service__item {
+  position: relative !important;
+  padding: 12px 16px !important;
+  margin: 0 !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06) !important;
+  transition: background-color 0.14s ease !important;
+}
+
+html[data-theme="dark"] .notice-popover .member-service__item {
+  border-bottom-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+.notice-popover .member-service__item:last-child {
+  border-bottom: none !important;
+}
+
+.notice-popover .member-service__item:hover {
+  background-color: rgba(0, 0, 0, 0.035) !important;
+}
+
+html[data-theme="dark"] .notice-popover .member-service__item:hover {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+/* Content Layout */
+.notice-popover .member-service__content {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 12px !important;
+  padding: 0 42px 0 0 !important;
+}
+
+.notice-popover .member-service__cover {
+  width: 40px !important;
+  height: 40px !important;
+  flex-shrink: 0 !important;
+  margin: 2px 0 0 0 !important;
+  border-radius: 8px !important;
+  overflow: hidden !important;
+}
+
+.notice-popover .member-service__img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+
+.notice-popover .member-service__inner {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 5px !important;
+  min-width: 0 !important;
+  flex: 1 !important;
+  margin: 0 !important;
+}
+
+.notice-popover .member-service__msg {
+  font-size: 14px !important;
+  line-height: 1.55 !important;
+  margin: 0 !important;
+  word-break: break-word !important;
+}
+
+.notice-popover .member-service__time {
+  font-size: 12px !important;
+  line-height: 1.2 !important;
+  opacity: 0.7 !important;
+  margin: 0 !important;
+}
+
+/* Mute / Volume Button */
+.notice-popover .member-service__toolbar {
+  top: 12px !important;
+  right: 12px !important;
+}
+
+/* Footer ("查看全部") */
+.notice-popover .member-service__container > a,
+.notice-popover .member-service__more,
+.notice-popover .notice-popover__footer {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 11px 16px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  border-top: 1px solid rgba(0, 0, 0, 0.08) !important;
+}
+
+html[data-theme="dark"] .notice-popover .member-service__container > a,
+html[data-theme="dark"] .notice-popover .member-service__more,
+html[data-theme="dark"] .notice-popover .notice-popover__footer {
+  border-top-color: #353538 !important;
+}
+
+/* =========================================================
+ * Bahamut Now! Chat List Popover (.chat-popover)
+ * ========================================================= */
+.chat-popover.member-service {
+  width: min(460px, calc(100vw - 24px)) !important;
+  max-width: 460px !important;
+  max-height: min(720px, calc(100vh - 80px)) !important;
+  right: 12px !important;
+  top: 50px !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.2) !important;
+  border: 1px solid rgba(0, 0, 0, 0.1) !important;
+}
+
+html[data-theme="dark"] .chat-popover.member-service {
+  border-color: #3a3a3e !important;
+  box-shadow: 0 14px 42px rgba(0, 0, 0, 0.62) !important;
+}
+
+.chat-popover .member-service__heading {
+  padding: 14px 18px !important;
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08) !important;
+}
+
+html[data-theme="dark"] .chat-popover .member-service__heading {
+  border-bottom-color: #353538 !important;
+}
+
+.chat-popover .member-service__wrapper {
+  height: auto !important;
+  max-height: min(560px, calc(100vh - 200px)) !important;
+  overflow-y: auto !important;
+  padding: 4px 0 !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.22) transparent;
+}
+
+html[data-theme="dark"] .chat-popover .member-service__wrapper {
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.chat-popover .member-service__item {
+  padding: 12px 16px !important;
+  margin: 0 !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06) !important;
+  transition: background-color 0.14s ease !important;
+}
+
+html[data-theme="dark"] .chat-popover .member-service__item {
+  border-bottom-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+.chat-popover .member-service__item:last-child {
+  border-bottom: none !important;
+}
+
+.chat-popover .member-service__item:hover {
+  background-color: rgba(0, 0, 0, 0.035) !important;
+}
+
+html[data-theme="dark"] .chat-popover .member-service__item:hover {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+.chat-popover .member-service__content {
+  display: flex !important;
+  align-items: center !important;
+  gap: 14px !important;
+  padding: 0 !important;
+}
+
+.chat-popover .member-service__profile {
+  flex-shrink: 0 !important;
+  margin: 0 !important;
+}
+
+.chat-popover .member-service__cover {
+  width: 44px !important;
+  height: 44px !important;
+  line-height: 44px !important;
+  font-size: 18px !important;
+  margin: 0 !important;
+}
+
+.chat-popover .member-service__inner {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  flex: 1 1 0% !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+
+.chat-popover .chat-popover__row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding-right: 78px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+}
+
+.chat-popover .chat-popover__name {
+  font-size: 14.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.3 !important;
+  margin: 0 !important;
+  width: auto !important;
+  max-width: none !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.chat-popover .chat-popover__article {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+}
+
+.chat-popover .chat-popover__status-group {
+  flex-shrink: 0 !important;
+}
+
+.chat-popover .member-service__msg.chat__msg {
+  font-size: 13.5px !important;
+  line-height: 1.45 !important;
+  margin: 0 !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.chat-popover .member-service__time.chat__time {
+  top: 2px !important;
+  right: 0 !important;
+  font-size: 12px !important;
+  opacity: 0.7 !important;
+}
+
+.chat-popover .btn__group {
+  display: flex !important;
+  gap: 10px !important;
+  padding: 12px 16px !important;
+  margin: 0 !important;
+  border-top: 1px solid rgba(0, 0, 0, 0.08) !important;
+}
+
+html[data-theme="dark"] .chat-popover .btn__group {
+  border-top-color: #353538 !important;
+}
+
+.chat-popover .btn__group .btn {
+  flex: 1 !important;
+  border-radius: 6px !important;
+  padding: 8px 12px !important;
+}
+
+/* =========================================================
+ * Disable Left Sidebar Hover Auto-Expand (Click-Only)
+ * ========================================================= */
+.global-container.sidebar-collapsed .main-sidebar__left.sidebar-hover {
+  transform: translateX(-240px) !important;
+  pointer-events: none !important;
+  box-shadow: none !important;
+}
+
+/* Custom icon alignment for Better Baha toggle in .member-popover */
+.member-popover .bb-popover-svg-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 22px !important;
+  height: 22px !important;
+  flex-shrink: 0 !important;
+  color: #666666 !important;
+}
+
+html[data-theme="dark"] .member-popover .bb-popover-svg-icon {
+  color: #a7a6ad !important;
+}
+
+.member-popover .bb-popover-svg-icon svg {
+  width: 20px !important;
+  height: 20px !important;
+  fill: currentColor !important;
+}
+
+
+
