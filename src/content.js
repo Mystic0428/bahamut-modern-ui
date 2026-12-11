@@ -575,15 +575,19 @@
       post.dataset.bbPage = String(initialPage);
     }
 
+    const PRESERVED_PAGE_PARAMS = ['bsn', 'snA', 'subbsn', 's_author', 's_sort', 's_key', 's_type', 'gp', 'media'];
+
     function buildPageUrl(pageNum) {
-      const url = new URL(location.href);
-      url.searchParams.delete('gothis');
-      url.searchParams.delete('last');
-      url.searchParams.delete('tnum');
-      url.searchParams.delete('bPage');
-      url.searchParams.set('page', String(pageNum));
-      url.hash = '';
-      return url.toString();
+      const current = new URL(location.href);
+      const next = new URL(current.pathname, current.origin);
+      for (const key of PRESERVED_PAGE_PARAMS) {
+        const val = current.searchParams.get(key);
+        if (val !== null && val !== '') {
+          next.searchParams.set(key, val);
+        }
+      }
+      next.searchParams.set('page', String(pageNum));
+      return next.toString();
     }
 
     function createDivider(labelText, pageNum) {
@@ -691,11 +695,15 @@
         newPostIds.push(importedPost.id);
       }
 
+      const disabledCount = doc.querySelectorAll('section.c-section[id^="disable_"]').length;
+
       return {
         resolvedPage,
         lastPageNum,
         nodesToInsert,
         newPostIds,
+        fetchedPostCount: fetchedPosts.length,
+        disabledCount,
         hasPrev: resolvedPage > 1 && hasLink(fetchedPageBtn, 'a.prev'),
         hasNext: hasLink(fetchedPageBtn, 'a.next')
       };
@@ -717,7 +725,17 @@
       renderTopBar();
 
       try {
-        const { nodesToInsert, newPostIds, hasPrev } = await fetchPage(targetPage);
+        const { resolvedPage, nodesToInsert, newPostIds, fetchedPostCount, disabledCount, hasPrev } =
+          await fetchPage(targetPage);
+
+        if (nodesToInsert.length === 0) {
+          if (fetchedPostCount === 0 && disabledCount === 0) {
+            throw new Error('未取得樓層資料');
+          }
+          if (resolvedPage !== targetPage) {
+            throw new Error(`頁碼異常（回傳第 ${resolvedPage} 頁）`);
+          }
+        }
 
         if (nodesToInsert.length > 0) {
           const anchorEl = topBar.nextElementSibling;
@@ -770,7 +788,17 @@
       renderBottomBar();
 
       try {
-        const { nodesToInsert, newPostIds, hasNext } = await fetchPage(targetPage);
+        const { resolvedPage, nodesToInsert, newPostIds, fetchedPostCount, disabledCount, hasNext } =
+          await fetchPage(targetPage);
+
+        if (nodesToInsert.length === 0) {
+          if (fetchedPostCount === 0 && disabledCount === 0) {
+            throw new Error('未取得樓層資料');
+          }
+          if (resolvedPage !== targetPage) {
+            throw new Error(`頁碼異常（回傳第 ${resolvedPage} 頁）`);
+          }
+        }
 
         if (nodesToInsert.length > 0) {
           const frag = document.createDocumentFragment();
