@@ -1416,12 +1416,36 @@
   }
 
   function init() {
+    // Capture browser-restored scrollY before our DOM transformations trigger
+    // Chrome Scroll Anchoring drift (which otherwise shifts scrollY on every F5 reload).
+    const restoredScrollY = !location.hash ? window.scrollY : 0;
+
     initStickyHeaderSwap();
     initTwitterCardsOnPage();
     initQuickReplyModal();
     initAutoPager();
     initNoticePreviewDialog();
     fixInitialAnchorOffset();
+
+    if (restoredScrollY > 0) {
+      let userScrolled = false;
+      const markUserScroll = () => {
+        userScrolled = true;
+      };
+      window.addEventListener('wheel', markUserScroll, { passive: true, once: true });
+      window.addEventListener('touchstart', markUserScroll, { passive: true, once: true });
+      window.addEventListener('pointerdown', markUserScroll, { passive: true, once: true });
+
+      const restoreExactScroll = () => {
+        if (userScrolled) return;
+        if (Math.abs(window.scrollY - restoredScrollY) > 1) {
+          window.scrollTo({ top: restoredScrollY, behavior: 'instant' });
+        }
+      };
+
+      restoreExactScroll();
+      requestAnimationFrame(restoreExactScroll);
+    }
   }
 
   if (document.readyState === 'loading') {
