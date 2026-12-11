@@ -376,5 +376,339 @@ html[data-theme="dark"] .member-popover .bb-popover-svg-icon {
   fill: currentColor !important;
 }
 
+/* =========================================================
+ * Topbar Classic Boards Button & Dialog (Right of Chat)
+ * ========================================================= */
+.bb-boards-nav-item .bb-boards-nav-icon {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 24px !important;
+  height: 24px !important;
+  background: none !important;
+}
+
+.bb-boards-nav-item .bb-boards-nav-icon svg {
+  width: 20px !important;
+  height: 20px !important;
+  fill: #ffffff !important;
+  opacity: 0.92;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.bb-boards-nav-item .bb-boards-nav-btn:hover .bb-boards-nav-icon svg {
+  opacity: 1;
+}
+
+.bb-boards-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 956;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.16s ease, visibility 0.16s ease;
+}
+
+.bb-boards-dialog-backdrop.bb-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.bb-boards-dialog-card {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 40px));
+  max-height: min(78vh, 700px);
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.38);
+  overflow: hidden;
+  transform: translateY(10px) scale(0.985);
+  transition: transform 0.18s ease;
+}
+
+html[data-theme="dark"] .bb-boards-dialog-card {
+  background: #202023;
+  border-color: #36363b;
+  box-shadow: 0 24px 68px rgba(0, 0, 0, 0.75);
+}
+
+.bb-boards-dialog-backdrop.bb-open .bb-boards-dialog-card {
+  transform: translateY(0) scale(1);
+}
+
+.bb-boards-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] .bb-boards-dialog-header {
+  background: #26262a;
+  border-bottom-color: #35353a;
+}
+
+.bb-boards-dialog-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #18181b;
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] .bb-boards-dialog-title {
+  color: #f4f4f5;
+}
+
+.bb-boards-dialog-title svg {
+  width: 18px;
+  height: 18px;
+  fill: #117e96;
+}
+
+html[data-theme="dark"] .bb-boards-dialog-title svg {
+  fill: #32b8c6;
+}
+
+.bb-boards-dialog-search-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.bb-boards-dialog-search {
+  width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  background: #f4f5f7;
+  color: #18181b;
+  font-size: 13px;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.bb-boards-dialog-search:focus {
+  border-color: #117e96;
+  background: #ffffff;
+}
+
+html[data-theme="dark"] .bb-boards-dialog-search {
+  background: #18181b;
+  border-color: #3c3c42;
+  color: #f4f4f5;
+}
+
+html[data-theme="dark"] .bb-boards-dialog-search:focus {
+  border-color: #32b8c6;
+  background: #141416;
+}
+
+.bb-boards-dialog-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.bb-boards-dialog-home {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #117e96 !important;
+  background: rgba(17, 126, 150, 0.1);
+  text-decoration: none !important;
+  transition: background-color 0.14s ease;
+}
+
+.bb-boards-dialog-home:hover {
+  background: rgba(17, 126, 150, 0.18);
+}
+
+html[data-theme="dark"] .bb-boards-dialog-home {
+  color: #32b8c6 !important;
+  background: rgba(50, 184, 198, 0.14);
+}
+
+html[data-theme="dark"] .bb-boards-dialog-home:hover {
+  background: rgba(50, 184, 198, 0.24);
+}
+
+.bb-boards-dialog-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #666666;
+  cursor: pointer;
+  font-size: 17px;
+  line-height: 1;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.bb-boards-dialog-close:hover {
+  background: rgba(0, 0, 0, 0.07);
+  color: #222222;
+}
+
+html[data-theme="dark"] .bb-boards-dialog-close {
+  color: #a7a6ad;
+}
+
+html[data-theme="dark"] .bb-boards-dialog-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.bb-boards-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.22) transparent;
+}
+
+html[data-theme="dark"] .bb-boards-dialog-body {
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.bb-boards-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bb-boards-section-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #71717a;
+  letter-spacing: 0.3px;
+}
+
+html[data-theme="dark"] .bb-boards-section-title {
+  color: #9ca3af;
+}
+
+.bb-boards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 680px) {
+  .bb-boards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.bb-board-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f7f8fa;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  color: #18181b !important;
+  text-decoration: none !important;
+  min-width: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.bb-board-item:hover {
+  background: #eef6f8;
+  border-color: rgba(17, 126, 150, 0.32);
+  transform: translateY(-1px);
+}
+
+html[data-theme="dark"] .bb-board-item {
+  background: #28282c;
+  border-color: rgba(255, 255, 255, 0.06);
+  color: #e4e4e7 !important;
+}
+
+html[data-theme="dark"] .bb-board-item:hover {
+  background: #30363b;
+  border-color: rgba(50, 184, 198, 0.4);
+}
+
+.bb-board-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(17, 126, 150, 0.14);
+  color: #117e96;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+html[data-theme="dark"] .bb-board-thumb {
+  background: rgba(50, 184, 198, 0.16);
+  color: #32b8c6;
+}
+
+.bb-board-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.bb-board-name {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.bb-boards-empty {
+  padding: 40px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: #71717a;
+}
+
+html[data-theme="dark"] .bb-boards-empty {
+  color: #a1a1aa;
+}
+
 
 
