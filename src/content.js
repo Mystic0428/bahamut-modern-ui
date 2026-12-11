@@ -4,6 +4,7 @@
   const INIT_ATTR = 'data-bb-quick-reply-init';
   const PAGER_INIT_ATTR = 'data-bb-autopager-init';
   const STORAGE_KEY = 'bb_auto_pager';
+  const NOTICE_PREVIEW_KEY = 'bb_notice_preview';
   const MAX_GAP_PAGES_AFTER_POST = 5;
 
   function buildSmallAvatarUrl(userid, fallbackSrc) {
@@ -290,15 +291,19 @@
     );
   }
 
-  function readAutoPagerSetting(callback) {
+  function readBooleanSetting(storageKey, callback) {
     if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
-      chrome.storage.sync.get({ [STORAGE_KEY]: true }, (res) => {
-        callback(res[STORAGE_KEY] !== false);
+      chrome.storage.sync.get({ [storageKey]: true }, (res) => {
+        callback(res[storageKey] !== false);
       });
     } else {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(storageKey);
       callback(saved === null ? true : saved === 'true');
     }
+  }
+
+  function readAutoPagerSetting(callback) {
+    readBooleanSetting(STORAGE_KEY, callback);
   }
 
   function initQuickReplyModal() {
@@ -1057,6 +1062,30 @@
     const closeBtn = backdrop.querySelector('.bb-modal-close');
 
     let activeRequestId = 0;
+    let noticePreviewEnabled = true;
+
+    function setNoticePreviewEnabled(enabled) {
+      noticePreviewEnabled = Boolean(enabled);
+      if (!noticePreviewEnabled && backdrop.classList.contains('bb-open')) {
+        closeDialog();
+      }
+    }
+
+    readBooleanSetting(NOTICE_PREVIEW_KEY, (enabled) => {
+      setNoticePreviewEnabled(enabled);
+    });
+
+    window.addEventListener('bb:notice-preview-setting', (event) => {
+      setNoticePreviewEnabled(event?.detail?.enabled !== false);
+    });
+
+    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+      chrome.storage.onChanged.addListener((changes, areaName) => {
+        if (areaName === 'sync' && changes[NOTICE_PREVIEW_KEY]) {
+          setNoticePreviewEnabled(changes[NOTICE_PREVIEW_KEY].newValue !== false);
+        }
+      });
+    }
 
     function buildSplitSkeletonHTML() {
       return `
@@ -1252,6 +1281,7 @@
     // Intercept left-clicks on single-floor Co.php links inside .notice-popover;
     // keep multi-post C.php links ("在 ... 中有了新的回應") opening in a new tab natively.
     noticePopover.addEventListener('click', (e) => {
+      if (!noticePreviewEnabled) return;
       if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       const link = e.target.closest('a.member-service__content');
       if (!link) return;
