@@ -255,32 +255,9 @@
     }
   }
 
-  function eagerLoadArticleImages(rootEl) {
-    if (!rootEl) return;
-    rootEl.querySelectorAll('.c-article__content img.lazyload[data-src]').forEach((img) => {
-      const dataSrc = img.getAttribute('data-src');
-      if (!dataSrc) return;
-      img.classList.remove('lazyload');
-      img.classList.add('bb-lazy-loading');
-      img.decoding = 'async';
-      img.loading = 'eager';
-      const finish = () => {
-        img.classList.remove('bb-lazy-loading');
-        img.classList.add('lazyloaded');
-      };
-      img.addEventListener('load', finish, { once: true });
-      img.addEventListener('error', finish, { once: true });
-      img.src = dataSrc;
-      if (img.complete && img.naturalHeight > 0) {
-        finish();
-      }
-    });
-  }
-
   function initTwitterCardsOnPage() {
     document.querySelectorAll('.main-container__center section.c-section[id^="post_"]').forEach((postEl) => {
       renderTwitterPost(postEl, { layout: 'card' });
-      eagerLoadArticleImages(postEl);
     });
   }
 
@@ -714,7 +691,6 @@
         const importedPost = document.importNode(post, true);
         importedPost.dataset.bbPage = String(resolvedPage);
         renderTwitterPost(importedPost, { layout: 'card' });
-        eagerLoadArticleImages(importedPost);
         nodesToInsert.push(importedPost);
         newPostIds.push(importedPost.id);
       }

@@ -254,8 +254,7 @@ section.c-section:has(> .c-section__main.popular) {
  * Bidirectional Infinite Scroll (Auto-Pager)
  * ========================================================= */
 body:not(.bb-pager-ready) section.c-section:has(> .c-section__main.page) {
-  visibility: hidden;
-  animation: bb-fouc-fallback 2.5s linear forwards;
+  display: none !important;
 }
 
 body.bb-autopager-active section.c-section:has(> .c-section__main.page) {
@@ -728,38 +727,89 @@ html[data-theme="dark"] .bb-x-thread-h1 {
   word-break: break-word !important;
 }
 
-.bb-x-card-body-wrap .c-article__content img {
+/* Separate article photos, Bahamut stickers, and inline default emoticons */
+.bb-x-card-body-wrap .c-article__content img:not([src*="im.bahamut.com.tw/sticker/"]):not([src*="/editor/emotion/"]):not([src*="i2.bahamut.com.tw/"]),
+.bb-x-left .c-article__content img:not([src*="im.bahamut.com.tw/sticker/"]):not([src*="/editor/emotion/"]):not([src*="i2.bahamut.com.tw/"]) {
   border-radius: 12px !important;
   max-width: 100% !important;
   height: auto !important;
   margin: 8px 0 !important;
 }
 
-.bb-x-card-body-wrap .c-article__content img.lazyload:not(.lazyloaded),
-.bb-x-card-body-wrap .c-article__content img.bb-lazy-loading {
-  display: block !important;
-  min-width: 240px !important;
-  min-height: 220px !important;
-  background-color: #eceef0;
+/* Bahamut stickers: keep native proportions without photo frame or rounded crop */
+.bb-x-card-body-wrap .c-article__content img[src*="im.bahamut.com.tw/sticker/"],
+.bb-x-left .c-article__content img[src*="im.bahamut.com.tw/sticker/"] {
+  display: inline-block !important;
+  width: auto !important;
+  height: auto !important;
+  max-width: 100% !important;
+  border-radius: 0 !important;
+  margin: 4px 2px !important;
+  vertical-align: bottom !important;
+}
+
+/* Bahamut default inline emoticons: keep inline with text */
+.bb-x-card-body-wrap .c-article__content img[src*="/editor/emotion/"],
+.bb-x-card-body-wrap .c-article__content img[src*="i2.bahamut.com.tw/"],
+.bb-x-left .c-article__content img[src*="/editor/emotion/"],
+.bb-x-left .c-article__content img[src*="i2.bahamut.com.tw/"] {
+  display: inline !important;
+  width: auto !important;
+  height: auto !important;
+  border-radius: 0 !important;
+  margin: 0 2px !important;
+  vertical-align: text-bottom !important;
+}
+
+/* Fixed-height frame for article photos/GIFs (0px layout shift on lazy load; click opens full-res PhotoSwipe) */
+.main-container__center .c-article__content a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[src*="/editor/emotion/"])) {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  max-width: 640px !important;
+  height: 380px !important;
+  margin: 10px 0 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  background-color: #f2f3f5 !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="dark"] .main-container__center .c-article__content a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[src*="/editor/emotion/"])) {
+  background-color: #18181b !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.main-container__center .c-article__content a.photoswipe-image:has(> img.lazyload:not(.lazyloaded)) {
   background-image: linear-gradient(
     90deg,
     rgba(255, 255, 255, 0) 0%,
     rgba(255, 255, 255, 0.5) 50%,
     rgba(255, 255, 255, 0) 100%
-  );
-  background-size: 200% 100%;
+  ) !important;
+  background-size: 200% 100% !important;
   animation: bb-skeleton-shimmer 1.5s ease-in-out infinite;
 }
 
-html[data-theme="dark"] .bb-x-card-body-wrap .c-article__content img.lazyload:not(.lazyloaded),
-html[data-theme="dark"] .bb-x-card-body-wrap .c-article__content img.bb-lazy-loading {
-  background-color: #2c2c30;
+html[data-theme="dark"] .main-container__center .c-article__content a.photoswipe-image:has(> img.lazyload:not(.lazyloaded)) {
   background-image: linear-gradient(
     90deg,
     rgba(255, 255, 255, 0) 0%,
     rgba(255, 255, 255, 0.06) 50%,
     rgba(255, 255, 255, 0) 100%
-  );
+  ) !important;
+}
+
+.main-container__center .c-article__content a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[src*="/editor/emotion/"])) > img {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
 }
 
 .bb-x-card-body-wrap .c-post__body__buttonbar {
@@ -1352,13 +1402,6 @@ html[data-theme="dark"] a.bb-x-floor:hover {
   font-size: 15px !important;
   line-height: 1.65 !important;
   word-break: break-word !important;
-}
-
-.bb-x-left .c-article__content img {
-  border-radius: 12px !important;
-  max-width: 100% !important;
-  height: auto !important;
-  margin: 8px 0 !important;
 }
 
 .bb-x-left .c-post__body__buttonbar {
