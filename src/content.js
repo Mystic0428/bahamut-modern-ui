@@ -1337,22 +1337,7 @@
     });
   }
 
-  function fixInitialAnchorOffset() {
-    const rawHash = location.hash ? decodeURIComponent(location.hash.slice(1)) : '';
-    if (!rawHash) return;
-
-    const NAV_OFFSET = 96;
-    const findTarget = () => {
-      const byId = document.getElementById(rawHash);
-      if (byId) return byId;
-      const byPostId = /^\d+$/.test(rawHash) ? document.getElementById(`post_${rawHash}`) : null;
-      if (byPostId) return byPostId;
-      const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(rawHash) : rawHash.replace(/"/g, '\\"');
-      const byName = document.querySelector(`a[name="${escaped}"]`);
-      return byName?.nextElementSibling || byName || null;
-    };
-
-    const target = findTarget();
+  function pinElementToTop(target, targetTop, maxDurationMs = 6000) {
     if (!target) return;
 
     let stopped = false;
@@ -1378,20 +1363,17 @@
     };
 
     const align = () => {
-      if (stopped) return;
+      if (stopped || !target.isConnected) return;
       const rect = target.getBoundingClientRect();
-      const delta = rect.top - NAV_OFFSET;
-      if (Math.abs(delta) > 2) {
+      const delta = rect.top - targetTop;
+      if (Math.abs(delta) > 1) {
         window.scrollBy({ top: delta, behavior: 'instant' });
       }
     };
 
     const onWindowLoad = () => {
       align();
-      setTimeout(() => {
-        align();
-        stopTracking();
-      }, 350);
+      setTimeout(align, 250);
     };
 
     window.addEventListener('wheel', stopTracking, { passive: true });
@@ -1400,51 +1382,114 @@
     window.addEventListener('keydown', onKeyDown, { passive: true });
     window.addEventListener('load', onWindowLoad, { once: true });
 
-    // Keep target pinned below nav while images/embeds/ads above it finish loading
     const center = document.querySelector('.main-container__center') || document.body;
     if (typeof ResizeObserver === 'function' && center) {
       resizeObserver = new ResizeObserver(() => {
         align();
       });
       resizeObserver.observe(center);
+      if (document.body && document.body !== center) {
+        resizeObserver.observe(document.body);
+      }
     }
 
     align();
     requestAnimationFrame(align);
     setTimeout(align, 150);
-    stopTimer = setTimeout(stopTracking, 3500);
+    stopTimer = setTimeout(stopTracking, maxDurationMs);
+  }
+
+  function fixInitialAnchorOffset() {
+    const rawHash = location.hash ? decodeURIComponent(location.hash.slice(1)) : '';
+    if (!rawHash) return false;
+
+    const NAV_OFFSET = 96;
+    const findTarget = () => {
+      const byId = document.getElementById(rawHash);
+      if (byId) return byId;
+      const byPostId = /^\d+$/.test(rawHash) ? document.getElementById(`post_${rawHash}`) : null;
+      if (byPostId) return byPostId;
+      const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(rawHash) : rawHash.replace(/"/g, '\\"');
+      const byName = document.querySelector(`a[name="${escaped}"]`);
+      return byName?.nextElementSibling || byName || null;
+    };
+
+    const target = findTarget();
+    if (!target) return false;
+
+    pinElementToTop(target, NAV_OFFSET, 6000);
+    return true;
+  }
+
+  function initReloadScrollAnchor() {
+    const STORAGE_KEY_PREFIX = 'bb_scroll_anchor:';
+    const getPageKey = () => `${STORAGE_KEY_PREFIX}${location.pathname}${location.search}`;
+
+    function saveCurrentPostAnchor() {
+      const pageKey = getPageKey();
+      try {
+        if (window.scrollY <= 20) {
+          sessionStorage.removeItem(pageKey);
+          return;
+        }
+        const posts = document.querySelectorAll('.main-container__center section.c-section[id^="post_"]');
+        for (const post of posts) {
+          const rect = post.getBoundingClientRect();
+          if (rect.bottom > 96) {
+            sessionStorage.setItem(
+              pageKey,
+              JSON.stringify({
+                postId: post.id,
+                top: Math.round(rect.top),
+                ts: Date.now()
+              })
+            );
+            return;
+          }
+        }
+      } catch (_) {}
+    }
+
+    let saveTimer = null;
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveCurrentPostAnchor, 120);
+      },
+      { passive: true }
+    );
+    window.addEventListener('pagehide', saveCurrentPostAnchor);
+    window.addEventListener('beforeunload', saveCurrentPostAnchor);
+
+    // On reload (without a #hash jump), pin the exact post we were reading back to its exact viewport top
+    const navEntry = performance.getEntriesByType?.('navigation')?.[0];
+    const isReload = navEntry?.type === 'reload';
+    if (!isReload || location.hash) return;
+
+    try {
+      const raw = sessionStorage.getItem(getPageKey());
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved?.postId || typeof saved.top !== 'number') return;
+      if (Date.now() - (saved.ts || 0) > 10 * 60 * 1000) return;
+
+      const target = document.getElementById(saved.postId);
+      if (target) {
+        pinElementToTop(target, saved.top, 6000);
+      }
+    } catch (_) {}
   }
 
   function init() {
-    // Capture browser-restored scrollY before our DOM transformations trigger
-    // Chrome Scroll Anchoring drift (which otherwise shifts scrollY on every F5 reload).
-    const restoredScrollY = !location.hash ? window.scrollY : 0;
-
     initStickyHeaderSwap();
     initTwitterCardsOnPage();
     initQuickReplyModal();
     initAutoPager();
     initNoticePreviewDialog();
-    fixInitialAnchorOffset();
-
-    if (restoredScrollY > 0) {
-      let userScrolled = false;
-      const markUserScroll = () => {
-        userScrolled = true;
-      };
-      window.addEventListener('wheel', markUserScroll, { passive: true, once: true });
-      window.addEventListener('touchstart', markUserScroll, { passive: true, once: true });
-      window.addEventListener('pointerdown', markUserScroll, { passive: true, once: true });
-
-      const restoreExactScroll = () => {
-        if (userScrolled) return;
-        if (Math.abs(window.scrollY - restoredScrollY) > 1) {
-          window.scrollTo({ top: restoredScrollY, behavior: 'instant' });
-        }
-      };
-
-      restoreExactScroll();
-      requestAnimationFrame(restoreExactScroll);
+    const handledHash = fixInitialAnchorOffset();
+    if (!handledHash) {
+      initReloadScrollAnchor();
     }
   }
 
