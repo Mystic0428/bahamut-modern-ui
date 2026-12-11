@@ -6,6 +6,25 @@
   const STORAGE_KEY = 'bb_auto_pager';
   const NOTICE_PREVIEW_KEY = 'bb_notice_preview';
   const MAX_GAP_PAGES_AFTER_POST = 5;
+  const NAV_OFFSET = 96;
+  let activePinStop = null;
+
+  function resolveMyUserId() {
+    const cookieMatch = document.cookie.match(/(?:^|;\s*)BAHAID=([^;]+)/);
+    if (cookieMatch?.[1]) {
+      try {
+        return decodeURIComponent(cookieMatch[1]).trim();
+      } catch (_) {
+        return cookieMatch[1].trim();
+      }
+    }
+    const homeLink =
+      document.querySelector('.c-reply__editor .reply-avatar')?.getAttribute('href') ||
+      document.querySelector('.TOP-my a[href*="home.gamer.com.tw/"], .member-popover a[href*="home.gamer.com.tw/"]')?.getAttribute('href') ||
+      '';
+    const idMatch = homeLink.match(/home\.gamer\.com\.tw\/([^/?#]+)/i);
+    return idMatch ? idMatch[1].trim() : '';
+  }
 
   function buildSmallAvatarUrl(userid, fallbackSrc) {
     const id = (userid || '').trim().toLowerCase();
@@ -43,6 +62,8 @@
     const timeEls = headerInfoEl ? Array.from(headerInfoEl.querySelectorAll('.edittime')) : [];
     const mobileEl = headerInfoEl?.querySelector('a.mobile') || null;
     const sideAvatarImg = postEl.querySelector('.c-user__avatar img');
+    const userLevelEl = postEl.querySelector('.c-user__side .userlevel');
+    const honorEl = postEl.querySelector('.c-user__honor');
 
     const username = usernameEl?.textContent?.trim() || '勇者';
     const userid = useridEl?.textContent?.trim() || '';
@@ -54,6 +75,10 @@
 
     const xHeader = document.createElement('div');
     xHeader.className = 'bb-x-header';
+
+    // Avatar wrapper (holds circular avatar + bottom-right level badge)
+    const avatarWrap = document.createElement('div');
+    avatarWrap.className = 'bb-x-avatar-wrap';
 
     // Avatar with native .gamercard hover card support
     const avatarLink = document.createElement('a');
@@ -76,6 +101,12 @@
       }
     });
     avatarLink.appendChild(avatarImg);
+    avatarWrap.appendChild(avatarLink);
+
+    if (userLevelEl) {
+      userLevelEl.classList.add('bb-x-level');
+      avatarWrap.appendChild(userLevelEl);
+    }
 
     const metaDiv = document.createElement('div');
     metaDiv.className = 'bb-x-author-meta';
@@ -118,16 +149,14 @@
     }
 
     metaDiv.appendChild(lineDiv);
-    xHeader.appendChild(avatarLink);
-    xHeader.appendChild(metaDiv);
 
-    // Right side of header: native GP/BP (.postcount) + clickable floor badge
-    const rightGroup = document.createElement('div');
-    rightGroup.className = 'bb-x-header-right';
-
-    if (postCountEl) {
-      postCountEl.classList.add('bb-x-postcount');
-      rightGroup.appendChild(postCountEl);
+    // Second row under username: native user honor badges (.c-user__honor)
+    if (honorEl) {
+      const rawHonors = (honorEl.getAttribute('data-honors') || '').trim();
+      if (rawHonors || honorEl.childElementCount > 0) {
+        honorEl.classList.add('bb-x-honors');
+        metaDiv.appendChild(honorEl);
+      }
     }
 
     if (floorText) {
@@ -140,7 +169,19 @@
         floorElOut.target = '_blank';
         floorElOut.rel = 'noopener';
       }
-      rightGroup.appendChild(floorElOut);
+      xHeader.appendChild(floorElOut);
+    }
+
+    xHeader.appendChild(avatarWrap);
+    xHeader.appendChild(metaDiv);
+
+    // Right side of header: native GP/BP (.postcount)
+    const rightGroup = document.createElement('div');
+    rightGroup.className = 'bb-x-header-right';
+
+    if (postCountEl) {
+      postCountEl.classList.add('bb-x-postcount');
+      rightGroup.appendChild(postCountEl);
     }
 
     if (rightGroup.childElementCount > 0) {
@@ -306,6 +347,26 @@
     readBooleanSetting(STORAGE_KEY, callback);
   }
 
+  function resolveThreadTitle() {
+    const domTitle =
+      document.querySelector('.bb-x-thread-h1')?.textContent?.trim() ||
+      document.querySelector('.c-post__header__title')?.textContent?.trim() ||
+      document.querySelector('.c-fixed-header--scroll .c-menu__title, .c-menu__title')?.textContent?.trim() ||
+      '';
+    if (domTitle) return domTitle;
+
+    const formTitle = document
+      .querySelector('form[name="frm"] input[name="title"]')
+      ?.value?.replace(/^RE:\s*/i, '')
+      .trim();
+    if (formTitle) return formTitle;
+
+    return document.title
+      .replace(/\s*[@＠].*$/, '')
+      .replace(/\s*-\s*巴哈姆特.*$/, '')
+      .trim();
+  }
+
   function initQuickReplyModal() {
     const quickReply = document.querySelector('.c-quick-reply');
     const quickTool = document.querySelector('.baha_quicktool');
@@ -315,11 +376,14 @@
     if (!replySection || replySection.hasAttribute(INIT_ATTR)) return;
     replySection.setAttribute(INIT_ATTR, 'true');
 
+    const threadTitle = resolveThreadTitle();
+    const modalHeadingText = threadTitle ? `快速回文至 ${threadTitle}` : '快速回文';
+
     // Mark section as our modal container (kept in-place in DOM so iframe#editor never reloads)
     replySection.classList.add('bb-reply-modal');
     replySection.setAttribute('role', 'dialog');
     replySection.setAttribute('aria-modal', 'true');
-    replySection.setAttribute('aria-label', '快速回覆');
+    replySection.setAttribute('aria-label', modalHeadingText);
 
     // Inject modal header at the top of .c-quick-reply
     const header = document.createElement('div');
@@ -329,10 +393,15 @@
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm17.71-10.21a1.003 1.003 0 0 0 0-1.42l-2.34-2.34a1.003 1.003 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.82z"/>
         </svg>
-        <span>快速回覆</span>
+        <span class="bb-modal-title-text"></span>
       </div>
       <button type="button" class="bb-modal-close" title="關閉 (Esc)" aria-label="關閉">✕</button>
     `;
+    const titleTextEl = header.querySelector('.bb-modal-title-text');
+    if (titleTextEl) {
+      titleTextEl.textContent = modalHeadingText;
+      titleTextEl.title = modalHeadingText;
+    }
     quickReply.insertBefore(header, quickReply.firstChild);
 
     // Create button in the right-side .baha_quicktool bar
@@ -357,23 +426,6 @@
     }
 
     // Add "看我的文" button right below "回文" (opens in new tab)
-    function resolveMyUserId() {
-      const cookieMatch = document.cookie.match(/(?:^|;\s*)BAHAID=([^;]+)/);
-      if (cookieMatch?.[1]) {
-        try {
-          return decodeURIComponent(cookieMatch[1]).trim();
-        } catch (_) {
-          return cookieMatch[1].trim();
-        }
-      }
-      const homeLink =
-        document.querySelector('.c-reply__editor .reply-avatar')?.getAttribute('href') ||
-        document.querySelector('.TOP-my a[href*="home.gamer.com.tw/"], .member-popover a[href*="home.gamer.com.tw/"]')?.getAttribute('href') ||
-        '';
-      const idMatch = homeLink.match(/home\.gamer\.com\.tw\/([^/?#]+)/i);
-      return idMatch ? idMatch[1].trim() : '';
-    }
-
     function buildMyPostsUrl(userId) {
       const sp = new URLSearchParams(location.search);
       const bsn = sp.get('bsn') || document.querySelector('form[name="frm"] input[name="bsn"]')?.value || '';
@@ -657,7 +709,7 @@
     renderBottomBar();
 
     async function fetchPageByUrl(urlStr, fallbackPageNum) {
-      const res = await fetch(urlStr, { credentials: 'include' });
+      const res = await fetch(urlStr, { credentials: 'include', cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const html = await res.text();
       const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -812,6 +864,7 @@
 
         maxLoadedPage = targetPage;
         hasNextPage = hasNext;
+        notifyWatcherPostsLoaded();
       } catch (err) {
         isLoadingNext = false;
         renderBottomBar(err?.message || '網路錯誤');
@@ -827,7 +880,26 @@
       postEl.classList.remove('bb-new-post-highlight');
       void postEl.offsetWidth;
       postEl.classList.add('bb-new-post-highlight');
-      postEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      pinElementToTop(postEl, NAV_OFFSET, 4500);
+      lastScrollY = window.scrollY;
+      syncActivePageUrl();
+    }
+
+    function hasTargetPageParam(urlStr) {
+      if (!urlStr) return false;
+      try {
+        const u = new URL(urlStr, location.href);
+        return ['page', 'last', 'gothis', 'to', 'sn'].some((k) => u.searchParams.has(k));
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function getPostAuthorId(postEl) {
+      if (!postEl) return '';
+      const handle = postEl.querySelector('.bb-x-handle')?.textContent?.trim() || '';
+      if (handle) return handle.replace(/^@/, '').toLowerCase();
+      return (postEl.querySelector('.c-post__header__author .userid')?.textContent?.trim() || '').toLowerCase();
     }
 
     // After no-reload post succeeds, fetch any new floors on maxLoadedPage + subsequent pages up to the new post
@@ -840,11 +912,34 @@
       if (targetUrl) {
         try {
           const u = new URL(targetUrl, location.href);
-          targetSn = u.searchParams.get('gothis') || (u.hash ? u.hash.replace('#', '') : null);
+          const rawTarget =
+            u.searchParams.get('gothis') ||
+            u.searchParams.get('to') ||
+            u.searchParams.get('sn') ||
+            (u.hash ? u.hash.replace(/^#/, '') : '');
+          const snMatch = rawTarget.match(/^(?:post_)?(\d+)$/);
+          targetSn = snMatch ? snMatch[1] : null;
         } catch (_) {}
       }
 
       const allNewPostIds = [];
+
+      const appendLatestPage = async (fallbackLastPage) => {
+        const latestUrl = hasTargetPageParam(targetUrl) ? targetUrl : buildPageUrl(fallbackLastPage);
+        const latestRes = await fetchPageByUrl(latestUrl, fallbackLastPage);
+        if (latestRes.nodesToInsert.length > 0) {
+          const frag = document.createDocumentFragment();
+          frag.appendChild(createDivider(`第 ${latestRes.resolvedPage} 頁（最新回覆）`, latestRes.resolvedPage));
+          for (const node of latestRes.nodesToInsert) {
+            frag.appendChild(node);
+          }
+          center.insertBefore(frag, bottomBar);
+          hydratePosts(latestRes.newPostIds);
+          allNewPostIds.push(...latestRes.newPostIds);
+        }
+        maxLoadedPage = Math.max(maxLoadedPage, latestRes.resolvedPage);
+        hasNextPage = latestRes.hasNext;
+      };
 
       try {
         // Step 1: Re-fetch current maxLoadedPage to pick up newly added tail posts on this same page
@@ -860,7 +955,7 @@
         }
 
         hasNextPage = tailRes.hasNext;
-        const latestPageNum = tailRes.lastPageNum;
+        let latestPageNum = tailRes.lastPageNum;
 
         // Step 2: If new posts spilled over to subsequent pages, load them in sequence (capped)
         if (hasNextPage) {
@@ -883,23 +978,16 @@
               }
               maxLoadedPage = nextPage;
               hasNextPage = pageRes.hasNext;
+              if (pageRes.lastPageNum > latestPageNum) {
+                latestPageNum = pageRes.lastPageNum;
+              }
+            }
+            if (hasNextPage) {
+              await appendLatestPage(latestPageNum);
             }
           } else {
             // Far behind the latest page: jump-append the latest page directly instead of fetching huge gaps
-            const latestUrl = targetUrl || buildPageUrl(latestPageNum);
-            const latestRes = await fetchPageByUrl(latestUrl, latestPageNum);
-            if (latestRes.nodesToInsert.length > 0) {
-              const frag = document.createDocumentFragment();
-              frag.appendChild(createDivider(`第 ${latestRes.resolvedPage} 頁（最新回覆）`, latestRes.resolvedPage));
-              for (const node of latestRes.nodesToInsert) {
-                frag.appendChild(node);
-              }
-              center.insertBefore(frag, bottomBar);
-              hydratePosts(latestRes.newPostIds);
-              allNewPostIds.push(...latestRes.newPostIds);
-            }
-            maxLoadedPage = latestRes.resolvedPage;
-            hasNextPage = latestRes.hasNext;
+            await appendLatestPage(latestPageNum);
           }
         }
       } catch (err) {
@@ -910,11 +998,24 @@
 
       isSyncingPost = false;
       renderBottomBar();
+      notifyWatcherPostsLoaded();
 
-      // Scroll smoothly to the newly posted floor
+      // Jump to and pin the newly posted floor across any image/layout shifts
       let targetPostEl = targetSn ? document.getElementById(`post_${targetSn}`) : null;
       if (!targetPostEl && allNewPostIds.length > 0) {
-        targetPostEl = document.getElementById(allNewPostIds[allNewPostIds.length - 1]);
+        const myId = resolveMyUserId().toLowerCase();
+        if (myId) {
+          for (let i = allNewPostIds.length - 1; i >= 0; i--) {
+            const candidate = document.getElementById(allNewPostIds[i]);
+            if (candidate && getPostAuthorId(candidate) === myId) {
+              targetPostEl = candidate;
+              break;
+            }
+          }
+        }
+        if (!targetPostEl) {
+          targetPostEl = document.getElementById(allNewPostIds[allNewPostIds.length - 1]);
+        }
       }
       if (targetPostEl) {
         highlightAndScrollToPost(targetPostEl);
@@ -1033,6 +1134,626 @@
       },
       { passive: true }
     );
+
+    // =========================================================
+    // Thread Watcher ("監看此串") — Periodic polling + Bottom-Center Pill
+    // =========================================================
+    let watcherOnPostsLoaded = null;
+    function notifyWatcherPostsLoaded() {
+      watcherOnPostsLoaded?.();
+    }
+
+    function initThreadWatcher() {
+      if (/\/Co\.php/i.test(location.pathname)) return;
+      const quickTool = document.querySelector('.baha_quicktool');
+      if (!quickTool || quickTool.querySelector('.bb-watch-thread-btn')) return;
+
+      const WATCH_INTERVAL_KEY = 'bb_watch_interval_min';
+      const PRESET_MINUTES = [1, 2, 3, 5, 10];
+      const DEFAULT_MINUTES = 1;
+
+      const sp = new URLSearchParams(location.search);
+      const threadBsn = sp.get('bsn') || document.querySelector('form[name="frm"] input[name="bsn"]')?.value || '';
+      const threadSnA = sp.get('snA') || document.querySelector('form[name="frm"] input[name="snA"]')?.value || '';
+      const WATCH_THREAD_KEY = threadBsn && threadSnA ? `bb_watch_thread:${threadBsn}:${threadSnA}` : '';
+
+      function readThreadWatchEnabled() {
+        if (!WATCH_THREAD_KEY) return false;
+        try {
+          return localStorage.getItem(WATCH_THREAD_KEY) === 'true';
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function writeThreadWatchEnabled(enabled) {
+        if (!WATCH_THREAD_KEY) return;
+        try {
+          if (enabled) {
+            localStorage.setItem(WATCH_THREAD_KEY, 'true');
+          } else {
+            localStorage.removeItem(WATCH_THREAD_KEY);
+          }
+        } catch (_) {}
+      }
+
+      function clampMinutes(val) {
+        const n = parseInt(String(val), 10);
+        if (!Number.isFinite(n)) return DEFAULT_MINUTES;
+        return Math.min(60, Math.max(1, n));
+      }
+
+      function readWatchInterval(callback) {
+        if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+          chrome.storage.sync.get({ [WATCH_INTERVAL_KEY]: DEFAULT_MINUTES }, (res) => {
+            callback(clampMinutes(res[WATCH_INTERVAL_KEY]));
+          });
+        } else {
+          const saved = localStorage.getItem(WATCH_INTERVAL_KEY);
+          callback(saved === null ? DEFAULT_MINUTES : clampMinutes(saved));
+        }
+      }
+
+      function writeWatchInterval(minutes) {
+        const clamped = clampMinutes(minutes);
+        try {
+          localStorage.setItem(WATCH_INTERVAL_KEY, String(clamped));
+        } catch (_) {}
+        if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+          chrome.storage.sync.set({ [WATCH_INTERVAL_KEY]: clamped });
+        }
+      }
+
+      function extractPostSn(postId) {
+        const m = String(postId || '').match(/^post_(\d+)$/);
+        return m ? parseInt(m[1], 10) : 0;
+      }
+
+      function getCurrentMaxLoadedSn() {
+        let maxSn = 0;
+        for (const id of loadedPostIds) {
+          const sn = extractPostSn(id);
+          if (sn > maxSn) maxSn = sn;
+        }
+        return maxSn;
+      }
+
+      let watchEnabled = false;
+      let watchMinutes = DEFAULT_MINUTES;
+      let watchTimerId = null;
+      let isChecking = false;
+      let isLoadingWatched = false;
+      let baselineMaxSn = getCurrentMaxLoadedSn();
+      let pendingNewPosts = []; // [{ id, sn, page, userid, username, avatarUrl }]
+      let lastCheckTimeStr = '';
+      let lastCheckError = '';
+
+      // 1. Right-side quicktool button ("監看此串")
+      const watchBtn = document.createElement('div');
+      watchBtn.className = 'quicktool iconbtn bb-watch-thread-btn';
+      watchBtn.setAttribute('role', 'button');
+      watchBtn.setAttribute('tabindex', '0');
+      watchBtn.setAttribute('title', '監看此串');
+      watchBtn.innerHTML = `
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>
+        </svg>
+        <span class="bb-btn-label">監看此串</span>
+      `;
+
+      const anchorBtn =
+        quickTool.querySelector('.bb-my-posts-btn') ||
+        quickTool.querySelector('.bb-quick-reply-btn');
+      if (anchorBtn) {
+        anchorBtn.insertAdjacentElement('afterend', watchBtn);
+      } else {
+        const jumpFloor = quickTool.querySelector('.quicktool.jumpfloor');
+        if (jumpFloor) {
+          quickTool.insertBefore(watchBtn, jumpFloor);
+        } else {
+          quickTool.appendChild(watchBtn);
+        }
+      }
+
+      // 2. Popover settings panel next to the watch button
+      const popover = document.createElement('div');
+      popover.className = 'bb-watch-popover';
+      popover.setAttribute('role', 'dialog');
+      popover.setAttribute('aria-label', '監看此串設定');
+      popover.innerHTML = `
+        <div class="bb-watch-popover-row bb-watch-popover-head">
+          <span class="bb-watch-popover-title">監看此串</span>
+          <label class="bb-watch-switch">
+            <input type="checkbox" class="bb-watch-toggle-input" />
+            <span class="bb-watch-switch-track"><span class="bb-watch-switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="bb-watch-popover-section">
+          <div class="bb-watch-popover-label">檢查頻率（分鐘）</div>
+          <div class="bb-watch-presets">
+            ${PRESET_MINUTES.map((m) => `<button type="button" class="bb-watch-preset" data-min="${m}">${m}分</button>`).join('')}
+          </div>
+          <div class="bb-watch-custom-row">
+            <span>每</span>
+            <input type="number" class="bb-watch-interval-input" min="1" max="60" step="1" value="${DEFAULT_MINUTES}" />
+            <span>分鐘檢查一次</span>
+          </div>
+        </div>
+        <div class="bb-watch-popover-footer">
+          <span class="bb-watch-status">未開啟</span>
+          <button type="button" class="bb-watch-check-now">立即檢查</button>
+        </div>
+      `;
+      document.body.appendChild(popover);
+
+      const toggleInput = popover.querySelector('.bb-watch-toggle-input');
+      const intervalInput = popover.querySelector('.bb-watch-interval-input');
+      const presetBtns = Array.from(popover.querySelectorAll('.bb-watch-preset'));
+      const statusEl = popover.querySelector('.bb-watch-status');
+      const checkNowBtn = popover.querySelector('.bb-watch-check-now');
+
+      // 3. Bottom-center X/Twitter-style floating pill for new posts
+      const newPill = document.createElement('button');
+      newPill.type = 'button';
+      newPill.className = 'bb-watch-new-pill';
+      newPill.setAttribute('aria-live', 'polite');
+      newPill.innerHTML = `
+        <span class="bb-watch-pill-arrow" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 4v14m0 0l-6-6m6 6l6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="bb-watch-avatars"></span>
+        <span class="bb-watch-pill-text"></span>
+      `;
+      document.body.appendChild(newPill);
+
+      const pillArrowEl = newPill.querySelector('.bb-watch-pill-arrow');
+      const pillAvatarsEl = newPill.querySelector('.bb-watch-avatars');
+      const pillTextEl = newPill.querySelector('.bb-watch-pill-text');
+
+      function formatTimeNow() {
+        const d = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      }
+
+      function updateIntervalUI() {
+        intervalInput.value = String(watchMinutes);
+        for (const btn of presetBtns) {
+          btn.classList.toggle('bb-active', parseInt(btn.dataset.min || '', 10) === watchMinutes);
+        }
+      }
+
+      function updateButtonAndStatusUI() {
+        watchBtn.classList.toggle('bb-watching', watchEnabled);
+        watchBtn.classList.toggle('bb-has-new', pendingNewPosts.length > 0);
+        const labelEl = watchBtn.querySelector('.bb-btn-label');
+        if (labelEl) {
+          labelEl.textContent = watchEnabled ? `每${watchMinutes}分` : '監看此串';
+        }
+        watchBtn.title = watchEnabled
+          ? `監看此串中（每 ${watchMinutes} 分鐘檢查一次）`
+          : '監看此串';
+
+        toggleInput.checked = watchEnabled;
+        checkNowBtn.disabled = isChecking || isLoadingWatched;
+
+        if (isLoadingWatched) {
+          statusEl.textContent = '載入新樓層中…';
+        } else if (isChecking) {
+          statusEl.textContent = '正在檢查新樓層…';
+        } else if (lastCheckError) {
+          statusEl.textContent = `檢查失敗：${lastCheckError}`;
+        } else if (pendingNewPosts.length > 0) {
+          statusEl.textContent = `發現 ${pendingNewPosts.length} 樓新回覆`;
+        } else if (watchEnabled) {
+          statusEl.textContent = lastCheckTimeStr
+            ? `監看中・上次 ${lastCheckTimeStr}`
+            : `監看中・每 ${watchMinutes} 分鐘檢查`;
+        } else {
+          statusEl.textContent = '未開啟';
+        }
+      }
+
+      function renderNewPill() {
+        const count = pendingNewPosts.length;
+        if (count === 0 && !isLoadingWatched) {
+          newPill.classList.remove('bb-visible', 'bb-loading');
+          return;
+        }
+
+        newPill.classList.add('bb-visible');
+        newPill.classList.toggle('bb-loading', isLoadingWatched);
+        newPill.disabled = isLoadingWatched;
+
+        if (isLoadingWatched) {
+          pillArrowEl.innerHTML = `<span class="bb-spinner"></span>`;
+          pillTextEl.textContent = '正在載入新樓層…';
+          return;
+        }
+
+        pillArrowEl.innerHTML = `
+          <svg viewBox="0 0 24 24">
+            <path d="M12 4v14m0 0l-6-6m6 6l6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        `;
+
+        // Collect up to 3 distinct author avatars from the newly detected posts
+        const seenUsers = new Set();
+        const avatarPosts = [];
+        for (const p of pendingNewPosts) {
+          const key = (p.userid || p.username || p.id).toLowerCase();
+          if (seenUsers.has(key)) continue;
+          seenUsers.add(key);
+          avatarPosts.push(p);
+          if (avatarPosts.length >= 3) break;
+        }
+
+        pillAvatarsEl.innerHTML = '';
+        for (const p of avatarPosts) {
+          const img = document.createElement('img');
+          img.className = 'bb-watch-avatar';
+          img.src = p.avatarUrl || 'https://i2.bahamut.com.tw/noface160.png';
+          img.alt = p.username || '';
+          img.addEventListener('error', () => {
+            if (img.src !== 'https://i2.bahamut.com.tw/noface160.png') {
+              img.src = 'https://i2.bahamut.com.tw/noface160.png';
+            }
+          });
+          pillAvatarsEl.appendChild(img);
+        }
+
+        pillTextEl.textContent = `有 ${count} 樓新回覆`;
+      }
+
+      async function fetchPagePostsMeta(pageNum) {
+        const res = await fetch(buildPageUrl(pageNum), { credentials: 'include', cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const fetchedPageBtn = doc.querySelector('#BH-pagebtn');
+        const resolvedPage = parsePageNum(fetchedPageBtn) || pageNum;
+        const lastPageNum = parseLastPageNum(fetchedPageBtn, resolvedPage);
+        const fetchedPosts = Array.from(doc.querySelectorAll('section.c-section[id^="post_"]'));
+
+        const postsMeta = [];
+        for (const post of fetchedPosts) {
+          const sn = extractPostSn(post.id);
+          if (!sn) continue;
+          const username = post.querySelector('.c-post__header__author .username')?.textContent?.trim() || '勇者';
+          const userid = post.querySelector('.c-post__header__author .userid')?.textContent?.trim() || '';
+          const sideAvatarImg = post.querySelector('.c-user__avatar img');
+          const fallbackAvatar = sideAvatarImg?.getAttribute('data-src') || sideAvatarImg?.getAttribute('src') || '';
+          const avatarUrl = buildSmallAvatarUrl(userid, fallbackAvatar);
+          postsMeta.push({
+            id: post.id,
+            sn,
+            page: resolvedPage,
+            userid,
+            username,
+            avatarUrl
+          });
+        }
+
+        return {
+          resolvedPage,
+          lastPageNum,
+          postsMeta
+        };
+      }
+
+      async function establishBaseline() {
+        baselineMaxSn = Math.max(baselineMaxSn, getCurrentMaxLoadedSn());
+        if (!hasNextPage) return;
+        try {
+          const curMeta = await fetchPagePostsMeta(maxLoadedPage);
+          for (const p of curMeta.postsMeta) {
+            if (p.sn > baselineMaxSn) baselineMaxSn = p.sn;
+          }
+          if (curMeta.lastPageNum > maxLoadedPage) {
+            const lastMeta = await fetchPagePostsMeta(curMeta.lastPageNum);
+            for (const p of lastMeta.postsMeta) {
+              if (p.sn > baselineMaxSn) baselineMaxSn = p.sn;
+            }
+          }
+        } catch (_) {}
+      }
+
+      async function checkForNewPosts() {
+        if (isChecking || isLoadingWatched || isSyncingPost) return;
+        isChecking = true;
+        lastCheckError = '';
+        updateButtonAndStatusUI();
+
+        try {
+          const discovered = new Map();
+          for (const existing of pendingNewPosts) {
+            if (!loadedPostIds.has(existing.id)) {
+              discovered.set(existing.id, existing);
+            }
+          }
+
+          const collectFromMeta = (meta) => {
+            for (const p of meta.postsMeta) {
+              if (!loadedPostIds.has(p.id) && p.sn > baselineMaxSn) {
+                discovered.set(p.id, p);
+              }
+            }
+          };
+
+          const tailMeta = await fetchPagePostsMeta(maxLoadedPage);
+          collectFromMeta(tailMeta);
+
+          const latestPageNum = tailMeta.lastPageNum;
+          if (latestPageNum > maxLoadedPage) {
+            const endScanPage = Math.min(latestPageNum, maxLoadedPage + MAX_GAP_PAGES_AFTER_POST);
+            for (let p = maxLoadedPage + 1; p <= endScanPage; p++) {
+              const pageMeta = await fetchPagePostsMeta(p);
+              collectFromMeta(pageMeta);
+            }
+            if (latestPageNum > endScanPage) {
+              const lastMeta = await fetchPagePostsMeta(latestPageNum);
+              collectFromMeta(lastMeta);
+            }
+          }
+
+          pendingNewPosts = Array.from(discovered.values()).sort((a, b) => a.sn - b.sn);
+          lastCheckTimeStr = formatTimeNow();
+        } catch (err) {
+          lastCheckError = err?.message || '網路錯誤';
+        } finally {
+          isChecking = false;
+          updateButtonAndStatusUI();
+          renderNewPill();
+        }
+      }
+
+      async function loadPendingNewPosts() {
+        if (isLoadingWatched || isSyncingPost || pendingNewPosts.length === 0) return;
+
+        const oldestNew = pendingNewPosts[0];
+        const oldestNewPostId = oldestNew?.id || null;
+        const oldestNewPostPage = oldestNew?.page || null;
+        const highestPendingSn = pendingNewPosts[pendingNewPosts.length - 1]?.sn || 0;
+
+        isLoadingWatched = true;
+        updateButtonAndStatusUI();
+        renderNewPill();
+
+        const allNewPostIds = [];
+
+        try {
+          // Step 1: Re-fetch current maxLoadedPage to pick up new tail posts on this same page
+          const tailRes = await fetchPage(maxLoadedPage);
+          if (tailRes.nodesToInsert.length > 0) {
+            const frag = document.createDocumentFragment();
+            for (const node of tailRes.nodesToInsert) {
+              frag.appendChild(node);
+            }
+            center.insertBefore(frag, bottomBar);
+            hydratePosts(tailRes.newPostIds);
+            allNewPostIds.push(...tailRes.newPostIds);
+          }
+
+          hasNextPage = tailRes.hasNext;
+          let latestPageNum = tailRes.lastPageNum;
+
+          // Step 2: Load subsequent pages containing the new posts
+          if (hasNextPage) {
+            const gap = latestPageNum - maxLoadedPage;
+            if (gap > 0 && gap <= MAX_GAP_PAGES_AFTER_POST) {
+              let steps = 0;
+              while (hasNextPage && steps < MAX_GAP_PAGES_AFTER_POST) {
+                steps++;
+                const nextPage = maxLoadedPage + 1;
+                const pageRes = await fetchPage(nextPage);
+                if (pageRes.nodesToInsert.length > 0) {
+                  const frag = document.createDocumentFragment();
+                  frag.appendChild(createDivider(`第 ${nextPage} 頁`, nextPage));
+                  for (const node of pageRes.nodesToInsert) {
+                    frag.appendChild(node);
+                  }
+                  center.insertBefore(frag, bottomBar);
+                  hydratePosts(pageRes.newPostIds);
+                  allNewPostIds.push(...pageRes.newPostIds);
+                }
+                maxLoadedPage = nextPage;
+                hasNextPage = pageRes.hasNext;
+                if (pageRes.lastPageNum > latestPageNum) {
+                  latestPageNum = pageRes.lastPageNum;
+                }
+              }
+            } else {
+              // Far behind: jump-append the page containing the oldest new post (and latest page if different)
+              const targetPages = [];
+              if (oldestNewPostPage && oldestNewPostPage > maxLoadedPage) {
+                targetPages.push(oldestNewPostPage);
+              }
+              if (latestPageNum > maxLoadedPage && !targetPages.includes(latestPageNum)) {
+                targetPages.push(latestPageNum);
+              }
+              for (const tp of targetPages) {
+                const pageRes = await fetchPage(tp);
+                if (pageRes.nodesToInsert.length > 0) {
+                  const frag = document.createDocumentFragment();
+                  frag.appendChild(createDivider(`第 ${pageRes.resolvedPage} 頁（最新回覆）`, pageRes.resolvedPage));
+                  for (const node of pageRes.nodesToInsert) {
+                    frag.appendChild(node);
+                  }
+                  center.insertBefore(frag, bottomBar);
+                  hydratePosts(pageRes.newPostIds);
+                  allNewPostIds.push(...pageRes.newPostIds);
+                }
+                maxLoadedPage = Math.max(maxLoadedPage, pageRes.resolvedPage);
+                hasNextPage = pageRes.hasNext;
+              }
+            }
+          }
+
+          baselineMaxSn = Math.max(baselineMaxSn, getCurrentMaxLoadedSn(), highestPendingSn);
+          pendingNewPosts = [];
+          renderBottomBar();
+        } catch (err) {
+          lastCheckError = err?.message || '載入失敗';
+        } finally {
+          isLoadingWatched = false;
+          updateButtonAndStatusUI();
+          renderNewPill();
+        }
+
+        // Scroll to the OLDEST of the newly loaded floors
+        const targetPostEl =
+          (oldestNewPostId && document.getElementById(oldestNewPostId)) ||
+          (allNewPostIds.length > 0 ? document.getElementById(allNewPostIds[0]) : null);
+        if (targetPostEl) {
+          highlightAndScrollToPost(targetPostEl);
+        }
+      }
+
+      function stopWatchTimer() {
+        if (watchTimerId !== null) {
+          clearInterval(watchTimerId);
+          watchTimerId = null;
+        }
+      }
+
+      function startWatchTimer() {
+        stopWatchTimer();
+        if (!watchEnabled) return;
+        watchTimerId = setInterval(() => {
+          checkForNewPosts();
+        }, watchMinutes * 60 * 1000);
+      }
+
+      async function setWatchEnabled(enabled, { persist = true } = {}) {
+        watchEnabled = Boolean(enabled);
+        lastCheckError = '';
+        if (persist) {
+          writeThreadWatchEnabled(watchEnabled);
+        }
+        updateButtonAndStatusUI();
+        if (watchEnabled) {
+          await establishBaseline();
+          if (!watchEnabled) return;
+          startWatchTimer();
+        } else {
+          stopWatchTimer();
+          pendingNewPosts = [];
+          renderNewPill();
+        }
+        updateButtonAndStatusUI();
+      }
+
+      function setWatchIntervalMinutes(minutes) {
+        watchMinutes = clampMinutes(minutes);
+        writeWatchInterval(watchMinutes);
+        updateIntervalUI();
+        if (watchEnabled) {
+          startWatchTimer();
+        }
+        updateButtonAndStatusUI();
+      }
+
+      function positionPopover() {
+        const rect = watchBtn.getBoundingClientRect();
+        const popWidth = 252;
+        const left = Math.max(12, rect.left - popWidth - 10);
+        const top = Math.min(window.innerHeight - 220, Math.max(56, rect.top - 10));
+        popover.style.left = `${left}px`;
+        popover.style.top = `${top}px`;
+      }
+
+      function openPopover() {
+        positionPopover();
+        popover.classList.add('bb-open');
+      }
+
+      function closePopover() {
+        popover.classList.remove('bb-open');
+      }
+
+      watchBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (popover.classList.contains('bb-open')) {
+          closePopover();
+        } else {
+          openPopover();
+        }
+      });
+
+      watchBtn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (popover.classList.contains('bb-open')) {
+            closePopover();
+          } else {
+            openPopover();
+          }
+        }
+      });
+
+      popover.addEventListener('click', (e) => {
+        e.stopPropagation();
+      });
+
+      toggleInput.addEventListener('change', () => {
+        setWatchEnabled(toggleInput.checked);
+      });
+
+      for (const btn of presetBtns) {
+        btn.addEventListener('click', () => {
+          setWatchIntervalMinutes(btn.dataset.min);
+        });
+      }
+
+      intervalInput.addEventListener('change', () => {
+        setWatchIntervalMinutes(intervalInput.value);
+      });
+
+      checkNowBtn.addEventListener('click', () => {
+        checkForNewPosts();
+      });
+
+      newPill.addEventListener('click', () => {
+        loadPendingNewPosts();
+      });
+
+      document.addEventListener('click', (e) => {
+        if (popover.classList.contains('bb-open') && !popover.contains(e.target) && !watchBtn.contains(e.target)) {
+          closePopover();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && popover.classList.contains('bb-open')) {
+          closePopover();
+        }
+      });
+
+      window.addEventListener('pagehide', stopWatchTimer);
+
+      watcherOnPostsLoaded = () => {
+        baselineMaxSn = Math.max(baselineMaxSn, getCurrentMaxLoadedSn());
+        if (pendingNewPosts.length > 0) {
+          pendingNewPosts = pendingNewPosts.filter((p) => !loadedPostIds.has(p.id));
+          renderNewPill();
+          updateButtonAndStatusUI();
+        }
+      };
+
+      readWatchInterval((mins) => {
+        watchMinutes = mins;
+        updateIntervalUI();
+        if (readThreadWatchEnabled()) {
+          setWatchEnabled(true, { persist: false });
+        } else {
+          updateButtonAndStatusUI();
+        }
+      });
+    }
+
+    initThreadWatcher();
   }
 
   function initStickyHeaderSwap() {
@@ -1217,7 +1938,7 @@
       }
     });
 
-    async function loadNoticeIntoDialog(urlStr, fallbackTitle) {
+    async function loadNoticeIntoDialog(urlStr, fallbackTitle, options = {}) {
       const reqId = ++activeRequestId;
       openDialog(urlStr, fallbackTitle);
 
@@ -1280,11 +2001,100 @@
           })
         );
 
-        // Scroll to & highlight the target comment inside the right pane if URL had a hash
-        if (hash) {
-          requestAnimationFrame(() => {
+        // Scroll to & highlight the target comment inside the right pane if URL had a hash,
+        // or keep the comments pane pinned to the bottom for "有了新的留言" notifications
+        // across async commentFormatter DOM updates and late-loading sticker/image assets.
+        const pinCommentsToBottom = () => {
+          const lists = bodyEl.querySelectorAll('.bb-x-right [id^="Commendlist_"]');
+          lists.forEach((list) => {
+            let stopped = false;
+            let stopTimer = null;
+            let resizeObserver = null;
+            let mutationObserver = null;
+
+            const stop = () => {
+              if (stopped) return;
+              stopped = true;
+              if (stopTimer) clearTimeout(stopTimer);
+              if (resizeObserver) resizeObserver.disconnect();
+              if (mutationObserver) mutationObserver.disconnect();
+              list.removeEventListener('wheel', stop);
+              list.removeEventListener('pointerdown', stop);
+              list.removeEventListener('touchstart', stop);
+            };
+
+            const snapBottom = () => {
+              if (stopped || reqId !== activeRequestId || !list.isConnected) {
+                stop();
+                return;
+              }
+              list.scrollTop = list.scrollHeight;
+            };
+
+            const watchImagesIn = (root) => {
+              if (!root || !root.querySelectorAll) return;
+              const imgs = root.tagName === 'IMG' ? [root] : Array.from(root.querySelectorAll('img'));
+              imgs.forEach((img) => {
+                if (img._bbBottomSnapBound) return;
+                img._bbBottomSnapBound = true;
+                if (resizeObserver) resizeObserver.observe(img);
+                if (!img.complete) {
+                  img.addEventListener('load', snapBottom, { once: true });
+                  img.addEventListener('error', snapBottom, { once: true });
+                }
+              });
+            };
+
+            list.addEventListener('wheel', stop, { once: true, passive: true });
+            list.addEventListener('pointerdown', stop, { once: true, passive: true });
+            list.addEventListener('touchstart', stop, { once: true, passive: true });
+
+            if (typeof ResizeObserver === 'function') {
+              resizeObserver = new ResizeObserver(snapBottom);
+              resizeObserver.observe(list);
+              list.querySelectorAll(':scope > .c-reply__item').forEach((item) => {
+                resizeObserver.observe(item);
+              });
+            }
+
+            if (typeof MutationObserver === 'function') {
+              mutationObserver = new MutationObserver((mutations) => {
+                for (const m of mutations) {
+                  m.addedNodes.forEach((node) => {
+                    if (node.nodeType !== 1) return;
+                    if (resizeObserver && node.classList?.contains('c-reply__item')) {
+                      resizeObserver.observe(node);
+                    }
+                    watchImagesIn(node);
+                  });
+                }
+                snapBottom();
+              });
+              mutationObserver.observe(list, { childList: true, subtree: true });
+            }
+
+            watchImagesIn(list);
+            snapBottom();
+            requestAnimationFrame(snapBottom);
+            setTimeout(snapBottom, 150);
+            setTimeout(snapBottom, 450);
+            setTimeout(snapBottom, 1000);
+            stopTimer = setTimeout(stop, 5000);
+          });
+        };
+
+        requestAnimationFrame(() => {
+          if (reqId !== activeRequestId) return;
+          if (options.forceScrollBottom) {
+            pinCommentsToBottom();
+            return;
+          }
+
+          let targetEl = null;
+          let isCommentHash = false;
+          if (hash) {
             const commentMatch = hash.match(/^#comment(\d+)$/i);
-            let targetEl = null;
+            isCommentHash = Boolean(commentMatch);
             if (commentMatch) {
               targetEl = bodyEl.querySelector(`#Commendcontent_${commentMatch[1]}`);
             } else {
@@ -1292,14 +2102,17 @@
                 targetEl = bodyEl.querySelector(hash);
               } catch (_) {}
             }
-            if (targetEl) {
-              targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              if (commentMatch) {
-                targetEl.classList.add('bb-comment-highlight');
-              }
+          }
+
+          if (targetEl) {
+            targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (isCommentHash) {
+              targetEl.classList.add('bb-comment-highlight');
             }
-          });
-        }
+          } else if (options.scrollCommentsToBottom) {
+            pinCommentsToBottom();
+          }
+        });
       } catch (err) {
         if (reqId !== activeRequestId) return;
         bodyEl.innerHTML = `<div class="bb-notice-dialog-loading">載入失敗（${err?.message || '網路錯誤'}），請點右上角「新分頁開啟 ↗」查看。</div>`;
@@ -1332,13 +2145,25 @@
       e.stopPropagation();
 
       // Keep .notice-popover open in the background so user can continue browsing notifications
-      const fallbackTitle = link.querySelector('.member-service__msg')?.textContent?.trim()?.slice(0, 60) || '通知內容';
-      loadNoticeIntoDialog(parsed.toString(), fallbackTitle);
+      const fullNoticeMsg =
+        link.querySelector('.member-service__msg')?.textContent?.trim() ||
+        link.textContent?.trim() ||
+        '';
+      const fallbackTitle = fullNoticeMsg.slice(0, 60) || '通知內容';
+      const isGroupedNewComment = /有了新的留言/.test(fullNoticeMsg);
+      const isNewCommentNotice = /留言/.test(fullNoticeMsg);
+      loadNoticeIntoDialog(parsed.toString(), fallbackTitle, {
+        forceScrollBottom: isGroupedNewComment,
+        scrollCommentsToBottom: isNewCommentNotice || !parsed.hash
+      });
     });
   }
 
   function pinElementToTop(target, targetTop, maxDurationMs = 6000) {
     if (!target) return;
+    if (typeof activePinStop === 'function') {
+      activePinStop();
+    }
 
     let stopped = false;
     let stopTimer = null;
@@ -1347,6 +2172,9 @@
     const stopTracking = () => {
       if (stopped) return;
       stopped = true;
+      if (activePinStop === stopTracking) {
+        activePinStop = null;
+      }
       if (stopTimer) clearTimeout(stopTimer);
       if (resizeObserver) resizeObserver.disconnect();
       window.removeEventListener('wheel', stopTracking);
@@ -1355,6 +2183,7 @@
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('load', onWindowLoad);
     };
+    activePinStop = stopTracking;
 
     const onKeyDown = (e) => {
       if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) {

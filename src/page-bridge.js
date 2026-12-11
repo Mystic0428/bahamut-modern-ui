@@ -294,6 +294,10 @@
           appendTo: dialogBackdrop,
           onInsert: (tippyRef, url) => {
             try {
+              const editor = window.jQuery(tippyRef).parents('.reply-input').find('.content-edit').get(0);
+              editor?.dispatchEvent(new Event('input', { bubbles: true }));
+            } catch (_) {}
+            try {
               window.Forum?.Common?.insertStickerGa4Event?.('C頁', tippyRef, url);
             } catch (_) {}
           }
@@ -310,7 +314,8 @@
     const containerSelector = event?.detail?.containerSelector;
 
     const C = window.Forum?.C;
-    if (!C) return;
+    const Common = window.Forum?.Common;
+    if (!C && !Common) return;
 
     const postEls = [];
     let container = null;
@@ -331,42 +336,78 @@
     const isNoticeDialog = Boolean(container && container.classList.contains('bb-notice-dialog-body'));
     if (isNoticeDialog) {
       ensureDialogStickerDelegate(container);
-    }
-
-    for (const postEl of postEls) {
-      try {
-        const comments = postEl.querySelectorAll('.comment_content:not([data-formatted="yes"])');
-        if (comments.length > 0 && typeof C.commentFormatter === 'function') {
-          C.commentFormatter(comments);
-        }
-      } catch (_) {}
-
-      try {
-        const inputs = postEl.querySelectorAll('.reply-input > .content-edit');
-        if (inputs.length > 0 && typeof C.initCommentInput === 'function') {
-          C.initCommentInput(inputs);
-        }
-      } catch (_) {}
-
-      try {
-        if (typeof C.bindReplyMenuTippy === 'function') {
-          C.bindReplyMenuTippy(postEl);
-        }
-      } catch (_) {}
-
-      if (isNoticeDialog) {
-        try {
-          bindDialogCommentControls(container, postEl, C);
-        } catch (_) {}
+      if (typeof Common?.initPhotoSwipe === 'function') {
+        try { Common.initPhotoSwipe('.bb-notice-dialog-body .c-article__content'); } catch (_) {}
+        try { Common.initPhotoSwipe('.bb-notice-dialog-body .c-reply'); } catch (_) {}
       }
     }
 
-    // Idempotent global tippy binders (they filter by :not([aria-expanded]))
-    try { C.bindOptionMenuTippy?.(); } catch (_) {}
-    try { C.bindPostInfoTippy?.(); } catch (_) {}
-    try { C.bindGpBpListTippy?.(); } catch (_) {}
-    try { C.bindCommentGpBpListTippy?.(); } catch (_) {}
-    try { C.bindCommentDateTippy?.(); } catch (_) {}
+    for (const postEl of postEls) {
+      if (C) {
+        try {
+          const comments = postEl.querySelectorAll('.comment_content:not([data-formatted="yes"])');
+          if (comments.length > 0 && typeof C.commentFormatter === 'function') {
+            C.commentFormatter(comments);
+          }
+        } catch (_) {}
+
+        try {
+          // Ensure Bahamut's .reply-input warning tippy exists BEFORE initCommentInput runs,
+          // otherwise q(this, 85) throws on missing _tippy and blocks native R(this) auto-resize.
+          if (typeof window.tippy === 'function') {
+            const dialogBackdrop = isNoticeDialog
+              ? container.closest('.bb-notice-dialog-backdrop') || document.body
+              : null;
+            postEl.querySelectorAll('.reply-input').forEach((el) => {
+              if (!el._tippy) {
+                window.tippy(el, {
+                  trigger: 'manual',
+                  arrow: true,
+                  hideOnClick: 'toggle',
+                  ...(dialogBackdrop ? { appendTo: () => dialogBackdrop } : {})
+                });
+              }
+            });
+          }
+        } catch (_) {}
+
+        try {
+          const inputs = postEl.querySelectorAll('.reply-input > .content-edit');
+          if (inputs.length > 0 && typeof C.initCommentInput === 'function') {
+            C.initCommentInput(inputs);
+          }
+        } catch (_) {}
+
+        try {
+          if (typeof C.bindReplyMenuTippy === 'function') {
+            C.bindReplyMenuTippy(postEl);
+          }
+        } catch (_) {}
+
+        if (isNoticeDialog) {
+          try {
+            bindDialogCommentControls(container, postEl, C);
+          } catch (_) {}
+        }
+      }
+
+      if (!isNoticeDialog && !postEl.dataset.bbPswpBound && typeof Common?.initPhotoSwipe === 'function' && postEl.id) {
+        postEl.dataset.bbPswpBound = '1';
+        const escapedId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(postEl.id) : postEl.id;
+        try { Common.initPhotoSwipe(`#${escapedId} .c-article__content`); } catch (_) {}
+        try { Common.initPhotoSwipe(`#${escapedId} .c-reply`); } catch (_) {}
+      }
+    }
+
+    // Idempotent global tippy & honor binders (they filter by :not([aria-expanded]) / honors-done)
+    if (C) {
+      try { C.showHonor?.(); } catch (_) {}
+      try { C.bindOptionMenuTippy?.(); } catch (_) {}
+      try { C.bindPostInfoTippy?.(); } catch (_) {}
+      try { C.bindGpBpListTippy?.(); } catch (_) {}
+      try { C.bindCommentGpBpListTippy?.(); } catch (_) {}
+      try { C.bindCommentDateTippy?.(); } catch (_) {}
+    }
   });
 
   // 2. Refresh hidden CSRF/double-post tokens on document.frm from newly fetched C.php HTML
