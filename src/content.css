@@ -987,6 +987,76 @@ html[data-theme="dark"] .bb-x-right [id^="Commendlist_"] a.photoswipe-image:has(
   border-radius: 0 !important;
 }
 
+/* Suppress Chrome's default empty-<img> inset border while lazyloading and show clean shimmer skeletons */
+.main-container__center a.photoswipe-image > img.lazyload:not(.lazyloaded),
+.main-container__center a.photoswipe-image > img.lazyloading,
+.bb-x-right a.photoswipe-image > img.lazyload:not(.lazyloaded),
+.bb-x-right a.photoswipe-image > img.lazyloading {
+  opacity: 0 !important;
+}
+
+.main-container__center [id^="Commendlist_"] img.gamercard.lazyload:not(.lazyloaded),
+.main-container__center [id^="Commendlist_"] img.gamercard.lazyloading,
+.bb-x-right [id^="Commendlist_"] img.gamercard.lazyload:not(.lazyloaded),
+.bb-x-right [id^="Commendlist_"] img.gamercard.lazyloading,
+.main-container__center [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"].lazyload:not(.lazyloaded),
+.main-container__center [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"].lazyloading,
+.bb-x-right [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"].lazyload:not(.lazyloaded),
+.bb-x-right [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"].lazyloading,
+.main-container__center .c-article__content img[data-src*="im.bahamut.com.tw/sticker/"].lazyload:not(.lazyloaded),
+.main-container__center .c-article__content img[data-src*="im.bahamut.com.tw/sticker/"].lazyloading {
+  content: url("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7") !important;
+  border: none !important;
+  box-shadow: none !important;
+  background-color: #e7e9ec !important;
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    rgba(255, 255, 255, 0) 100%
+  ) !important;
+  background-size: 200% 100% !important;
+  animation: bb-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+html[data-theme="dark"] .main-container__center [id^="Commendlist_"] img.gamercard.lazyload:not(.lazyloaded),
+html[data-theme="dark"] .main-container__center [id^="Commendlist_"] img.gamercard.lazyloading,
+html[data-theme="dark"] .bb-x-right [id^="Commendlist_"] img.gamercard.lazyload:not(.lazyloaded),
+html[data-theme="dark"] .bb-x-right [id^="Commendlist_"] img.gamercard.lazyloading,
+html[data-theme="dark"] .main-container__center [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"].lazyload:not(.lazyloaded),
+html[data-theme="dark"] .main-container__center [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"].lazyloading,
+html[data-theme="dark"] .bb-x-right [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"].lazyload:not(.lazyloaded),
+html[data-theme="dark"] .bb-x-right [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"].lazyloading,
+html[data-theme="dark"] .main-container__center .c-article__content img[data-src*="im.bahamut.com.tw/sticker/"].lazyload:not(.lazyloaded),
+html[data-theme="dark"] .main-container__center .c-article__content img[data-src*="im.bahamut.com.tw/sticker/"].lazyloading {
+  background-color: #2b2b2f !important;
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.08) 50%,
+    rgba(255, 255, 255, 0) 100%
+  ) !important;
+}
+
+.main-container__center [id^="Commendlist_"] img.gamercard.lazyload:not(.lazyloaded),
+.main-container__center [id^="Commendlist_"] img.gamercard.lazyloading,
+.bb-x-right [id^="Commendlist_"] img.gamercard.lazyload:not(.lazyloaded),
+.bb-x-right [id^="Commendlist_"] img.gamercard.lazyloading {
+  border-radius: 50% !important;
+}
+
+.main-container__center [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"].lazyload:not(.lazyloaded),
+.main-container__center [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"].lazyloading,
+.bb-x-right [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"].lazyload:not(.lazyloaded),
+.bb-x-right [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"].lazyloading {
+  border-radius: 10px !important;
+}
+
+.main-container__center .c-article__content img[data-src*="im.bahamut.com.tw/sticker/"].lazyload:not(.lazyloaded),
+.main-container__center .c-article__content img[data-src*="im.bahamut.com.tw/sticker/"].lazyloading {
+  border-radius: 12px !important;
+}
+
 .bb-x-card-body-wrap .c-post__body__buttonbar {
   margin-top: 14px !important;
   padding-top: 10px !important;
