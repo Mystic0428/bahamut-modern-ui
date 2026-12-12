@@ -539,12 +539,9 @@ html {
   pointer-events: none !important;
 }
 
-/* Reserve nav bar height upfront at document_start to prevent top layout shift */
+/* Reserve nav bar height & zero bottom margin upfront at document_start to prevent 10px top shift */
 #BH-menu-path {
   min-height: 40px !important;
-}
-
-#BH-menu-path:has(+ .c-fixed-header--scroll.bb-header-slot) {
   margin-bottom: 0 !important;
 }
 
