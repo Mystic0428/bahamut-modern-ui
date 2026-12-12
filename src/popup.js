@@ -3,13 +3,15 @@
 const KEYS = {
   enabled: 'bb_enabled',
   autoPager: 'bb_auto_pager',
-  noticePreview: 'bb_notice_preview'
+  noticePreview: 'bb_notice_preview',
+  myPostsLastFloor: 'bb_my_posts_last_floor'
 };
 
 const versionPill = document.getElementById('versionPill');
 const masterToggle = document.getElementById('masterToggle');
 const autoPagerToggle = document.getElementById('autoPagerToggle');
 const noticePreviewToggle = document.getElementById('noticePreviewToggle');
+const myPostsLastFloorToggle = document.getElementById('myPostsLastFloorToggle');
 const subSettingsSection = document.getElementById('subSettingsSection');
 const reloadBanner = document.getElementById('reloadBanner');
 const reloadBtn = document.getElementById('reloadBtn');
@@ -52,13 +54,15 @@ chrome.storage.sync.get(
   {
     [KEYS.enabled]: true,
     [KEYS.autoPager]: true,
-    [KEYS.noticePreview]: true
+    [KEYS.noticePreview]: true,
+    [KEYS.myPostsLastFloor]: true
   },
   (res) => {
     initialEnabled = res[KEYS.enabled] !== false;
     masterToggle.checked = initialEnabled;
     autoPagerToggle.checked = res[KEYS.autoPager] !== false;
     noticePreviewToggle.checked = res[KEYS.noticePreview] !== false;
+    myPostsLastFloorToggle.checked = res[KEYS.myPostsLastFloor] !== false;
     syncSubSettingsDisabled(initialEnabled);
   }
 );
@@ -81,6 +85,10 @@ autoPagerToggle.addEventListener('change', () => {
 
 noticePreviewToggle.addEventListener('change', () => {
   chrome.storage.sync.set({ [KEYS.noticePreview]: noticePreviewToggle.checked });
+});
+
+myPostsLastFloorToggle.addEventListener('change', () => {
+  chrome.storage.sync.set({ [KEYS.myPostsLastFloor]: myPostsLastFloorToggle.checked });
 });
 
 reloadBtn.addEventListener('click', async () => {

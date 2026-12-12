@@ -5,6 +5,7 @@
   const PAGER_INIT_ATTR = 'data-bb-autopager-init';
   const STORAGE_KEY = 'bb_auto_pager';
   const NOTICE_PREVIEW_KEY = 'bb_notice_preview';
+  const MY_POSTS_LAST_FLOOR_KEY = 'bb_my_posts_last_floor';
   const MAX_GAP_PAGES_AFTER_POST = 5;
   const NAV_OFFSET = 96;
   let activePinStop = null;
@@ -459,8 +460,8 @@
       quickTool.appendChild(triggerBtn);
     }
 
-    // Add "看我的文" button right below "回文" (opens in new tab, jumping to last floor)
-    function buildMyPostsUrl(userId) {
+    // Add "看我的文" button right below "回文" (opens in new tab)
+    function buildMyPostsUrl(userId, jumpToLastFloor = true) {
       const sp = new URLSearchParams(location.search);
       const bsn = sp.get('bsn') || document.querySelector('form[name="frm"] input[name="bsn"]')?.value || '';
       const snA = sp.get('snA') || document.querySelector('form[name="frm"] input[name="snA"]')?.value || '';
@@ -469,19 +470,32 @@
       const subbsn = sp.get('subbsn');
       if (subbsn) params.set('subbsn', subbsn);
       params.set('s_author', userId);
-      params.set('last', '1');
-      return `https://forum.gamer.com.tw/C.php?${params.toString()}#down`;
+      if (jumpToLastFloor) {
+        params.set('last', '1');
+        return `https://forum.gamer.com.tw/C.php?${params.toString()}#down`;
+      }
+      return `https://forum.gamer.com.tw/C.php?${params.toString()}`;
+    }
+
+    function applyMyPostsBtnState(btn, userId, jumpToLastFloor) {
+      const url = buildMyPostsUrl(userId, jumpToLastFloor);
+      if (url) btn.href = url;
+      btn.setAttribute(
+        'title',
+        jumpToLastFloor
+          ? `看我的文・跳到最後一樓（${userId}，另開新分頁）`
+          : `看我的文（${userId}，另開新分頁）`
+      );
     }
 
     const myUserId = resolveMyUserId();
-    const myPostsUrl = buildMyPostsUrl(myUserId);
-    if (myPostsUrl && !quickTool.querySelector('.bb-my-posts-btn')) {
+    const initialMyPostsUrl = buildMyPostsUrl(myUserId, true);
+    if (initialMyPostsUrl && !quickTool.querySelector('.bb-my-posts-btn')) {
       const myPostsBtn = document.createElement('a');
       myPostsBtn.className = 'quicktool iconbtn bb-my-posts-btn';
-      myPostsBtn.href = myPostsUrl;
       myPostsBtn.target = '_blank';
       myPostsBtn.rel = 'noopener';
-      myPostsBtn.setAttribute('title', `看我的文・跳到最後一樓（${myUserId}，另開新分頁）`);
+      applyMyPostsBtnState(myPostsBtn, myUserId, true);
       myPostsBtn.innerHTML = `
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2.5c-3.33 0-10 1.67-10 5V22h20v-2.5c0-3.33-6.67-5-10-5z"/>
@@ -489,6 +503,18 @@
         <span class="bb-btn-label">看我的文</span>
       `;
       triggerBtn.insertAdjacentElement('afterend', myPostsBtn);
+
+      readBooleanSetting(MY_POSTS_LAST_FLOOR_KEY, (enabled) => {
+        applyMyPostsBtnState(myPostsBtn, myUserId, enabled);
+      });
+
+      if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+        chrome.storage.onChanged.addListener((changes, areaName) => {
+          if (areaName === 'sync' && changes[MY_POSTS_LAST_FLOOR_KEY]) {
+            applyMyPostsBtnState(myPostsBtn, myUserId, changes[MY_POSTS_LAST_FLOOR_KEY].newValue !== false);
+          }
+        });
+      }
     }
 
     const sendBtn = quickReply.querySelector('input.btn--send');
