@@ -301,11 +301,13 @@ section.c-section:has(> .c-section__main.popular) {
 
 /* =========================================================
  * Bidirectional Infinite Scroll (Auto-Pager)
- * Reserve exact 44px (+12px margin-bottom) slot before bb-pager-ready
- * to prevent layout shift when pager bar or native #BH-pagebtn appears.
+ * Unify pagination slot box (44px height + 12px margin-bottom = 56px) across
+ * all 3 states: pre-ready placeholder, native #BH-pagebtn, and .bb-pager-bar,
+ * so there is 0px layout shift regardless of whether Auto-Pager is ON or OFF.
  * ========================================================= */
-body:not(.bb-pager-ready) section.c-section:has(> .c-section__main.page) {
-  visibility: hidden !important;
+.main-container__center > section.c-section:has(> .c-section__main.page) {
+  display: flex !important;
+  align-items: center !important;
   box-sizing: border-box !important;
   height: 44px !important;
   min-height: 44px !important;
@@ -313,10 +315,19 @@ body:not(.bb-pager-ready) section.c-section:has(> .c-section__main.page) {
   padding: 0 !important;
   border: 0 !important;
   overflow: hidden !important;
+}
+
+.main-container__center > section.c-section:has(> .c-section__main.page)::before,
+.main-container__center > section.c-section:has(> .c-section__main.page)::after {
+  display: none !important;
+}
+
+body:not(.bb-pager-ready) .main-container__center > section.c-section:has(> .c-section__main.page) {
+  visibility: hidden !important;
   pointer-events: none !important;
 }
 
-body.bb-autopager-active section.c-section:has(> .c-section__main.page) {
+body.bb-autopager-active .main-container__center > section.c-section:has(> .c-section__main.page) {
   display: none !important;
 }
 
@@ -330,9 +341,10 @@ body:not(.bb-autopager-active) .bb-pager-bar {
   justify-content: center;
   gap: 8px;
   box-sizing: border-box;
+  height: 44px;
   min-height: 44px;
   margin: 0 7px 12px 0;
-  padding: 10px 16px;
+  padding: 0 16px;
   border-radius: 6px;
   background: #ffffff;
   border: 1px solid rgba(0, 0, 0, 0.08);
@@ -604,8 +616,15 @@ html {
 }
 
 /* Full-width pagination bar (#BH-pagebtn) */
+.main-container__center > section.c-section > .c-section__main.page {
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
 .main-container__center > section.c-section > .c-section__main.page #BH-pagebtn {
   width: 100% !important;
+  margin: 0 !important;
   box-sizing: border-box !important;
 }
 
