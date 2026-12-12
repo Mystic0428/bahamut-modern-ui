@@ -7,99 +7,78 @@
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
-  <div class="popup-root">
-    <!-- Header -->
-    <header class="popup-header">
-      <div class="header-left">
-        <div class="brand-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none">
-            <rect x="4" y="4.5" width="10" height="3.2" rx="1.2" fill="#5eead4" />
-            <rect x="4" y="10.4" width="16" height="3.2" rx="1.2" fill="#ffffff" />
-            <rect x="4" y="16.3" width="12.5" height="3.2" rx="1.2" fill="#e2e8f0" />
-          </svg>
-        </div>
-        <div class="brand-text">
-          <div class="brand-kicker">BAHAMUT MODERN UI · BY UDE YUBI</div>
-          <h1 class="brand-title">巴哈姆特現代介面重構</h1>
-        </div>
+  <div class="bb-popup">
+    <!-- Top Bar (matches .bb-notice-dialog-header) -->
+    <header class="bb-popup-header">
+      <div class="bb-popup-brand">
+        <span class="bb-popup-dot" aria-hidden="true"></span>
+        <span class="bb-popup-title">巴哈姆特現代介面重構</span>
       </div>
-      <span class="version-pill" id="versionPill">v0.7.0</span>
+      <span class="bb-popup-version" id="versionPill">v0.8.0</span>
     </header>
 
-    <!-- Main Body -->
-    <main class="popup-body">
-      <!-- Section 01: Master Switch -->
-      <section class="section">
-        <div class="section-label">
-          <span class="section-num">01</span>
-          <span>介面總開關</span>
-        </div>
-
-        <label class="setting-row setting-row--master" for="masterToggle">
-          <div class="setting-info">
-            <div class="setting-title">啟用現代化介面</div>
-            <div class="setting-desc">關閉後完全停用腳本與樣式，還原巴哈姆特原版頁面</div>
+    <!-- Card Canvas (matches .bb-x-card layout) -->
+    <main class="bb-popup-main">
+      <!-- Master Switch Card -->
+      <section class="bb-card">
+        <label class="bb-row" for="masterToggle">
+          <div class="bb-row-text">
+            <div class="bb-row-title">啟用現代化介面</div>
+            <div class="bb-row-desc">關閉後完全停用注入，還原巴哈姆特原版介面</div>
           </div>
-          <span class="switch">
+          <span class="bb-switch">
             <input type="checkbox" id="masterToggle" checked />
-            <span class="slider"></span>
+            <span class="bb-switch-track"></span>
           </span>
         </label>
 
-        <div class="reload-banner" id="reloadBanner" hidden>
-          <span class="reload-text">總開關已變更，重新整理巴哈頁面即可生效</span>
-          <button type="button" class="reload-btn" id="reloadBtn">重新整理</button>
+        <div class="bb-reload-bar" id="reloadBanner" hidden>
+          <span class="bb-reload-msg">設定已變更，請重新整理頁面套用</span>
+          <button type="button" class="bb-reload-btn" id="reloadBtn">重新整理</button>
         </div>
       </section>
 
-      <div class="divider"></div>
+      <!-- Feature Settings Card -->
+      <section class="bb-card" id="subSettingsSection">
+        <div class="bb-card-head">功能設定</div>
 
-      <!-- Section 02: Feature Toggles -->
-      <section class="section" id="subSettingsSection">
-        <div class="section-label">
-          <span class="section-num">02</span>
-          <span>閱讀與互動設定</span>
-        </div>
-
-        <label class="setting-row" for="autoPagerToggle">
-          <div class="setting-info">
-            <div class="setting-title">自動載入換頁</div>
-            <div class="setting-desc">上下滑動自動載入前後頁；關閉則顯示原版頁數切換</div>
+        <label class="bb-row" for="autoPagerToggle">
+          <div class="bb-row-text">
+            <div class="bb-row-title">自動載入換頁</div>
+            <div class="bb-row-desc">上下滑動自動載入前後頁；關閉則顯示原版頁數按鈕</div>
           </div>
-          <span class="switch">
+          <span class="bb-switch">
             <input type="checkbox" id="autoPagerToggle" checked />
-            <span class="slider"></span>
+            <span class="bb-switch-track"></span>
           </span>
         </label>
 
-        <label class="setting-row" for="noticePreviewToggle">
-          <div class="setting-info">
-            <div class="setting-title">通知快速預覽</div>
-            <div class="setting-desc">點擊單樓通知以左右分欄彈窗預覽；關閉則另開新分頁</div>
+        <label class="bb-row" for="noticePreviewToggle">
+          <div class="bb-row-text">
+            <div class="bb-row-title">通知快速預覽</div>
+            <div class="bb-row-desc">點擊單樓通知以分欄彈窗預覽；關閉則另開新分頁</div>
           </div>
-          <span class="switch">
+          <span class="bb-switch">
             <input type="checkbox" id="noticePreviewToggle" checked />
-            <span class="slider"></span>
+            <span class="bb-switch-track"></span>
           </span>
         </label>
       </section>
 
-      <!-- Disclaimer -->
-      <div class="disclaimer-box">
-        <svg class="disclaimer-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-          <path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 6a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 6zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" />
-        </svg>
-        <p class="disclaimer-text">
-          目前仍處於<strong>測試開發階段</strong>。若須進行<strong>板務管理等重要決策操作</strong>，建議先關閉上方總開關並重新整理，暫時切換回巴哈姆特原版介面。
+      <!-- Beta Disclaimer Card -->
+      <div class="bb-notice-card">
+        <div class="bb-notice-title">測試開發階段提醒</div>
+        <p class="bb-notice-body">
+          若須進行<strong>板務管理等重要決策操作</strong>，建議先關閉上方「啟用現代化介面」並重新整理，暫時切換回巴哈姆特原版介面。
         </p>
       </div>
     </main>
 
     <!-- Footer -->
-    <footer class="popup-footer">
-      <span class="dev-credit">Developed by <strong>ude yubi</strong></span>
+    <footer class="bb-popup-footer">
+      <span class="bb-author">by <strong>ude yubi</strong></span>
       <a
-        class="github-link"
+        class="bb-repo-btn"
         href="https://github.com/udeyubi/bahamut-modern-ui"
         target="_blank"
         rel="noopener noreferrer"
