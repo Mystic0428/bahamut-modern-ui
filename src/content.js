@@ -5,6 +5,7 @@
   const PAGER_INIT_ATTR = 'data-bb-autopager-init';
   const STORAGE_KEY = 'bb_auto_pager';
   const NOTICE_PREVIEW_KEY = 'bb_notice_preview';
+  const MY_POSTS_LAST_FLOOR_KEY = 'bb_my_posts_last_floor';
   const MAX_GAP_PAGES_AFTER_POST = 5;
   const NAV_OFFSET = 96;
   let activePinStop = null;
@@ -128,7 +129,7 @@
       handleLink.href = profileHref;
       handleLink.target = '_blank';
       handleLink.rel = 'noopener';
-      handleLink.textContent = `@${userid}`;
+      handleLink.textContent = userid;
       lineDiv.appendChild(handleLink);
     }
 
@@ -366,14 +367,28 @@
     );
   }
 
+  function readCachedBooleanSetting(storageKey, defaultValue = true) {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return saved === null ? defaultValue : saved === 'true';
+    } catch (_) {
+      return defaultValue;
+    }
+  }
+
+  function writeCachedBooleanSetting(storageKey, value) {
+    try {
+      localStorage.setItem(storageKey, value ? 'true' : 'false');
+    } catch (_) {}
+  }
+
   function readBooleanSetting(storageKey, callback) {
     if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
       chrome.storage.sync.get({ [storageKey]: true }, (res) => {
         callback(res[storageKey] !== false);
       });
     } else {
-      const saved = localStorage.getItem(storageKey);
-      callback(saved === null ? true : saved === 'true');
+      callback(readCachedBooleanSetting(storageKey, true));
     }
   }
 
@@ -460,7 +475,7 @@
     }
 
     // Add "看我的文" button right below "回文" (opens in new tab)
-    function buildMyPostsUrl(userId) {
+    function buildMyPostsUrl(userId, jumpToLastFloor = true) {
       const sp = new URLSearchParams(location.search);
       const bsn = sp.get('bsn') || document.querySelector('form[name="frm"] input[name="bsn"]')?.value || '';
       const snA = sp.get('snA') || document.querySelector('form[name="frm"] input[name="snA"]')?.value || '';
@@ -469,18 +484,32 @@
       const subbsn = sp.get('subbsn');
       if (subbsn) params.set('subbsn', subbsn);
       params.set('s_author', userId);
+      if (jumpToLastFloor) {
+        params.set('last', '1');
+        return `https://forum.gamer.com.tw/C.php?${params.toString()}#down`;
+      }
       return `https://forum.gamer.com.tw/C.php?${params.toString()}`;
     }
 
+    function applyMyPostsBtnState(btn, userId, jumpToLastFloor) {
+      const url = buildMyPostsUrl(userId, jumpToLastFloor);
+      if (url) btn.href = url;
+      btn.setAttribute(
+        'title',
+        jumpToLastFloor
+          ? `看我的文・跳到最後一樓（${userId}，另開新分頁）`
+          : `看我的文（${userId}，另開新分頁）`
+      );
+    }
+
     const myUserId = resolveMyUserId();
-    const myPostsUrl = buildMyPostsUrl(myUserId);
-    if (myPostsUrl && !quickTool.querySelector('.bb-my-posts-btn')) {
+    const initialMyPostsUrl = buildMyPostsUrl(myUserId, true);
+    if (initialMyPostsUrl && !quickTool.querySelector('.bb-my-posts-btn')) {
       const myPostsBtn = document.createElement('a');
       myPostsBtn.className = 'quicktool iconbtn bb-my-posts-btn';
-      myPostsBtn.href = myPostsUrl;
       myPostsBtn.target = '_blank';
       myPostsBtn.rel = 'noopener';
-      myPostsBtn.setAttribute('title', `看我的文（${myUserId}，另開新分頁）`);
+      applyMyPostsBtnState(myPostsBtn, myUserId, true);
       myPostsBtn.innerHTML = `
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2.5c-3.33 0-10 1.67-10 5V22h20v-2.5c0-3.33-6.67-5-10-5z"/>
@@ -488,6 +517,18 @@
         <span class="bb-btn-label">看我的文</span>
       `;
       triggerBtn.insertAdjacentElement('afterend', myPostsBtn);
+
+      readBooleanSetting(MY_POSTS_LAST_FLOOR_KEY, (enabled) => {
+        applyMyPostsBtnState(myPostsBtn, myUserId, enabled);
+      });
+
+      if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+        chrome.storage.onChanged.addListener((changes, areaName) => {
+          if (areaName === 'sync' && changes[MY_POSTS_LAST_FLOOR_KEY]) {
+            applyMyPostsBtnState(myPostsBtn, myUserId, changes[MY_POSTS_LAST_FLOOR_KEY].newValue !== false);
+          }
+        });
+      }
     }
 
     const sendBtn = quickReply.querySelector('input.btn--send');
@@ -693,12 +734,15 @@
       return bar;
     }
 
-    // Insert top bar right before the first post (or its anchor <a name="...">)
+    // Insert top bar right before the first post (and all its leading <a name="..."> anchors)
     const firstPost = initialPosts[0];
-    const firstAnchor =
-      firstPost.previousElementSibling?.tagName === 'A' && firstPost.previousElementSibling.getAttribute('name')
-        ? firstPost.previousElementSibling
-        : firstPost;
+    let firstAnchor = firstPost;
+    while (
+      firstAnchor.previousElementSibling?.tagName === 'A' &&
+      firstAnchor.previousElementSibling.getAttribute('name')
+    ) {
+      firstAnchor = firstAnchor.previousElementSibling;
+    }
 
     const topBar = createBar('bb-pager-top');
     firstAnchor.before(topBar);
@@ -1084,8 +1128,12 @@
       { rootMargin: '450px 0px' }
     );
 
+    let pagerReadyApplied = false;
     function setAutoPagerEnabled(enabled) {
-      autoPagerEnabled = Boolean(enabled);
+      const nextEnabled = Boolean(enabled);
+      if (pagerReadyApplied && autoPagerEnabled === nextEnabled) return;
+      pagerReadyApplied = true;
+      autoPagerEnabled = nextEnabled;
       document.body.classList.add('bb-pager-ready');
       if (autoPagerEnabled && pageBtn) {
         document.body.classList.add('bb-autopager-active');
@@ -1096,18 +1144,26 @@
       }
     }
 
+    // Apply synchronously from localStorage cache before first anchor alignment to avoid async layout shift
+    setAutoPagerEnabled(readCachedBooleanSetting(STORAGE_KEY, true));
+
     readAutoPagerSetting((enabled) => {
+      writeCachedBooleanSetting(STORAGE_KEY, enabled);
       setAutoPagerEnabled(enabled);
     });
 
     window.addEventListener('bb:autopager-setting', (event) => {
-      setAutoPagerEnabled(event?.detail?.enabled !== false);
+      const nextEnabled = event?.detail?.enabled !== false;
+      writeCachedBooleanSetting(STORAGE_KEY, nextEnabled);
+      setAutoPagerEnabled(nextEnabled);
     });
 
     if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName === 'sync' && changes[STORAGE_KEY]) {
-          setAutoPagerEnabled(changes[STORAGE_KEY].newValue !== false);
+          const nextEnabled = changes[STORAGE_KEY].newValue !== false;
+          writeCachedBooleanSetting(STORAGE_KEY, nextEnabled);
+          setAutoPagerEnabled(nextEnabled);
         }
       });
     }
@@ -2408,7 +2464,14 @@
       if (byPostId) return byPostId;
       const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(rawHash) : rawHash.replace(/"/g, '\\"');
       const byName = document.querySelector(`a[name="${escaped}"]`);
-      return byName?.nextElementSibling || byName || null;
+      if (byName) {
+        let next = byName.nextElementSibling;
+        while (next && next.tagName === 'A' && !next.textContent.trim()) {
+          next = next.nextElementSibling;
+        }
+        return next || byName;
+      }
+      return null;
     };
 
     const target = findTarget();

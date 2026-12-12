@@ -301,12 +301,33 @@ section.c-section:has(> .c-section__main.popular) {
 
 /* =========================================================
  * Bidirectional Infinite Scroll (Auto-Pager)
+ * Unify pagination slot box (44px height + 12px margin-bottom = 56px) across
+ * all 3 states: pre-ready placeholder, native #BH-pagebtn, and .bb-pager-bar,
+ * so there is 0px layout shift regardless of whether Auto-Pager is ON or OFF.
  * ========================================================= */
-body:not(.bb-pager-ready) section.c-section:has(> .c-section__main.page) {
+.main-container__center > section.c-section:has(> .c-section__main.page) {
+  display: flex !important;
+  align-items: center !important;
+  box-sizing: border-box !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  margin: 0 7px 12px 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+}
+
+.main-container__center > section.c-section:has(> .c-section__main.page)::before,
+.main-container__center > section.c-section:has(> .c-section__main.page)::after {
   display: none !important;
 }
 
-body.bb-autopager-active section.c-section:has(> .c-section__main.page) {
+body:not(.bb-pager-ready) .main-container__center > section.c-section:has(> .c-section__main.page) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+body.bb-autopager-active .main-container__center > section.c-section:has(> .c-section__main.page) {
   display: none !important;
 }
 
@@ -319,13 +340,17 @@ body:not(.bb-autopager-active) .bb-pager-bar {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  box-sizing: border-box;
+  height: 44px;
+  min-height: 44px;
   margin: 0 7px 12px 0;
-  padding: 12px 16px;
+  padding: 0 16px;
   border-radius: 6px;
   background: #ffffff;
   border: 1px solid rgba(0, 0, 0, 0.08);
   color: #555555;
   font-size: 13px;
+  line-height: 22px;
   user-select: none;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
@@ -514,12 +539,9 @@ html {
   pointer-events: none !important;
 }
 
-/* Reserve nav bar height upfront at document_start to prevent top layout shift */
+/* Reserve nav bar height & zero bottom margin upfront at document_start to prevent 10px top shift */
 #BH-menu-path {
   min-height: 40px !important;
-}
-
-#BH-menu-path:has(+ .c-fixed-header--scroll.bb-header-slot) {
   margin-bottom: 0 !important;
 }
 
@@ -591,8 +613,15 @@ html {
 }
 
 /* Full-width pagination bar (#BH-pagebtn) */
+.main-container__center > section.c-section > .c-section__main.page {
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
 .main-container__center > section.c-section > .c-section__main.page #BH-pagebtn {
   width: 100% !important;
+  margin: 0 !important;
   box-sizing: border-box !important;
 }
 
