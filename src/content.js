@@ -219,6 +219,13 @@
     return { commentsHeader, totalCount, hasSort: Boolean(sortReplyEl) };
   }
 
+  const SPECIAL_POST_CLASSES = [
+    'c-post--feature',
+    'c-post--manager',
+    'c-post--expert',
+    'c-post--donate'
+  ];
+
   // Unified post component shared by both main-page cards ('card') and quick-preview dialog ('split')
   function renderTwitterPost(postEl, options = {}) {
     const layout = options.layout || 'card';
@@ -230,12 +237,20 @@
     if (!mainPost || !postBody) return;
 
     postEl.dataset.bbPostLayout = layout;
+    const isSpecialPost = SPECIAL_POST_CLASSES.some((cls) => mainPost.classList.contains(cls));
     const xHeader = buildTwitterHeader(postEl, options);
 
     if (layout === 'split') {
       const leftPane = document.createElement('div');
       leftPane.className = 'bb-x-left';
-      leftPane.appendChild(xHeader);
+      if (isSpecialPost) {
+        const specialBanner = document.createElement('div');
+        specialBanner.className = 'bb-x-special-banner';
+        specialBanner.appendChild(xHeader);
+        leftPane.appendChild(specialBanner);
+      } else {
+        leftPane.appendChild(xHeader);
+      }
       leftPane.appendChild(postBody);
 
       const rightPane = document.createElement('div');
@@ -265,8 +280,9 @@
 
     const titleEl = postEl.querySelector('.c-post__header__title');
     const catLink = postEl.querySelector('.tag-category a');
+    let titleBar = null;
     if (titleEl) {
-      const titleBar = document.createElement('div');
+      titleBar = document.createElement('div');
       titleBar.className = 'bb-x-thread-title';
       if (catLink) {
         const catOut = document.createElement('a');
@@ -279,14 +295,31 @@
       h1.className = 'bb-x-thread-h1';
       h1.textContent = titleEl.textContent.trim();
       titleBar.appendChild(h1);
-      mainPost.insertBefore(titleBar, postBody);
     }
 
-    const wrap = document.createElement('div');
-    wrap.className = 'bb-x-card-body-wrap';
-    wrap.appendChild(xHeader);
-    mainPost.insertBefore(wrap, postBody);
-    wrap.appendChild(postBody);
+    if (isSpecialPost) {
+      const specialBanner = document.createElement('div');
+      specialBanner.className = 'bb-x-special-banner';
+      if (titleBar) {
+        specialBanner.appendChild(titleBar);
+      }
+      specialBanner.appendChild(xHeader);
+      mainPost.insertBefore(specialBanner, postBody);
+
+      const wrap = document.createElement('div');
+      wrap.className = 'bb-x-card-body-wrap bb-x-card-body-after-banner';
+      mainPost.insertBefore(wrap, postBody);
+      wrap.appendChild(postBody);
+    } else {
+      if (titleBar) {
+        mainPost.insertBefore(titleBar, postBody);
+      }
+      const wrap = document.createElement('div');
+      wrap.className = 'bb-x-card-body-wrap';
+      wrap.appendChild(xHeader);
+      mainPost.insertBefore(wrap, postBody);
+      wrap.appendChild(postBody);
+    }
 
     if (postFooter) {
       const info = buildCommentsHeaderForFooter(postFooter);
@@ -300,6 +333,7 @@
     document.querySelectorAll('.main-container__center section.c-section[id^="post_"]').forEach((postEl) => {
       renderTwitterPost(postEl, { layout: 'card' });
     });
+    window.dispatchEvent(new CustomEvent('bb:bind-comment-sort'));
   }
 
   // Block background page wheel scrolling while keeping the browser scrollbar intact (zero layout shift)
@@ -580,7 +614,10 @@
     if (!center || center.hasAttribute(PAGER_INIT_ATTR)) return;
 
     const initialPosts = Array.from(center.querySelectorAll('section.c-section[id^="post_"]'));
-    if (initialPosts.length === 0) return;
+    if (initialPosts.length === 0) {
+      document.body.classList.add('bb-pager-ready');
+      return;
+    }
 
     const pageBtn = document.querySelector('#BH-pagebtn');
     center.setAttribute(PAGER_INIT_ATTR, 'true');
@@ -664,7 +701,7 @@
         : firstPost;
 
     const topBar = createBar('bb-pager-top');
-    center.insertBefore(topBar, firstAnchor);
+    firstAnchor.before(topBar);
 
     // Insert bottom bar right after the last post
     const lastPost = initialPosts[initialPosts.length - 1];
@@ -858,7 +895,7 @@
           for (const node of nodesToInsert) {
             frag.appendChild(node);
           }
-          center.insertBefore(frag, bottomBar);
+          bottomBar.before(frag);
           hydratePosts(newPostIds);
         }
 
@@ -933,7 +970,7 @@
           for (const node of latestRes.nodesToInsert) {
             frag.appendChild(node);
           }
-          center.insertBefore(frag, bottomBar);
+          bottomBar.before(frag);
           hydratePosts(latestRes.newPostIds);
           allNewPostIds.push(...latestRes.newPostIds);
         }
@@ -949,7 +986,7 @@
           for (const node of tailRes.nodesToInsert) {
             frag.appendChild(node);
           }
-          center.insertBefore(frag, bottomBar);
+          bottomBar.before(frag);
           hydratePosts(tailRes.newPostIds);
           allNewPostIds.push(...tailRes.newPostIds);
         }
@@ -972,7 +1009,7 @@
                 for (const node of pageRes.nodesToInsert) {
                   frag.appendChild(node);
                 }
-                center.insertBefore(frag, bottomBar);
+                bottomBar.before(frag);
                 hydratePosts(pageRes.newPostIds);
                 allNewPostIds.push(...pageRes.newPostIds);
               }
@@ -1531,7 +1568,7 @@
             for (const node of tailRes.nodesToInsert) {
               frag.appendChild(node);
             }
-            center.insertBefore(frag, bottomBar);
+            bottomBar.before(frag);
             hydratePosts(tailRes.newPostIds);
             allNewPostIds.push(...tailRes.newPostIds);
           }
@@ -1554,7 +1591,7 @@
                   for (const node of pageRes.nodesToInsert) {
                     frag.appendChild(node);
                   }
-                  center.insertBefore(frag, bottomBar);
+                  bottomBar.before(frag);
                   hydratePosts(pageRes.newPostIds);
                   allNewPostIds.push(...pageRes.newPostIds);
                 }
@@ -1581,7 +1618,7 @@
                   for (const node of pageRes.nodesToInsert) {
                     frag.appendChild(node);
                   }
-                  center.insertBefore(frag, bottomBar);
+                  bottomBar.before(frag);
                   hydratePosts(pageRes.newPostIds);
                   allNewPostIds.push(...pageRes.newPostIds);
                 }

@@ -488,7 +488,7 @@ html {
   scroll-padding-top: 96px !important;
 }
 
-.main-container__center > a[name] {
+.main-container__center a[name] {
   display: block !important;
   height: 0 !important;
   scroll-margin-top: 96px !important;
@@ -555,11 +555,11 @@ html {
   align-self: start !important;
 }
 
-.main-container__center > section.c-section:not(.bb-reply-modal):not(:has(> .c-quick-reply)) > .c-section__side {
+.main-container__center section.c-section:not(.bb-reply-modal):not(:has(> .c-quick-reply)) > .c-section__side {
   display: none !important;
 }
 
-.main-container__center > section.c-section:not(.bb-reply-modal):not(:has(> .c-quick-reply)) > .c-section__main {
+.main-container__center section.c-section:not(.bb-reply-modal):not(:has(> .c-quick-reply)) > .c-section__main {
   float: none !important;
   width: 100% !important;
   max-width: none !important;
@@ -569,7 +569,7 @@ html {
 }
 
 /* Center in-feed article ads horizontally within full-width center column */
-.main-container__center > section.c-section > .c-section__main:has([id^="ad-native-c"]) {
+.main-container__center section.c-section > .c-section__main:has([id^="ad-native-c"]) {
   display: flex !important;
   justify-content: center !important;
   align-items: center !important;
@@ -602,7 +602,7 @@ html {
 }
 
 /* Full-width deleted / disabled post cards (.c-disable) */
-.main-container__center > section.c-section > .c-section__main.c-disable {
+.main-container__center section.c-section > .c-section__main.c-disable {
   border-radius: 12px !important;
 }
 
@@ -1489,43 +1489,44 @@ html[data-theme="dark"] .bb-x-mobile:hover {
 }
 
 .bb-x-postcount {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 8px !important;
+  display: inline-block !important;
   margin: 0 !important;
   padding: 0 !important;
   float: none !important;
-  font-size: 12.5px !important;
-  line-height: 1 !important;
 }
 
 .bb-x-postcount .postgp,
 .bb-x-postcount .postbp {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 3px !important;
+  display: inline-block !important;
+  margin: 0 0 0 8px !important;
   padding: 0 !important;
-  border-radius: 0 !important;
+  height: 20px !important;
+  border-radius: 4px !important;
   background: transparent !important;
-  font-size: 12.5px !important;
-  font-weight: 600 !important;
-  margin: 0 !important;
+  color: hsl(0, 0%, 65%) !important;
+  font-size: 12px !important;
+  font-weight: normal !important;
+  line-height: 20px !important;
+  vertical-align: top !important;
+}
+
+.bb-x-postcount .postgp:hover,
+.bb-x-postcount .postbp:hover {
+  text-decoration: none !important;
+}
+
+.bb-x-postcount .postgp span,
+.bb-x-postcount .postbp span {
+  margin-left: 4px !important;
 }
 
 .bb-x-postcount .postgp {
-  color: #d97706 !important;
+  color: #FF8B2C !important;
 }
 
-html[data-theme="dark"] .bb-x-postcount .postgp {
-  color: #fbbf24 !important;
-}
-
-.bb-x-postcount .postbp {
-  color: #64748b !important;
-}
-
+html[data-theme="dark"] .bb-x-postcount .postgp,
 html[data-theme="dark"] .bb-x-postcount .postbp {
-  color: #94a3b8 !important;
+  color: #A7A6AD !important;
 }
 
 .bb-x-floor {
@@ -1567,6 +1568,197 @@ html[data-theme="dark"] .bb-x-floor {
 html[data-theme="dark"] a.bb-x-floor:hover {
   background: rgba(50, 184, 198, 0.2) !important;
   text-decoration: none !important;
+}
+
+/* =========================================================
+ * Special Post Type Banners (精華文 / 板務文 / 達人文 / 金選文)
+ * ========================================================= */
+.bb-x-special-banner {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  min-height: 156px;
+  padding: 18px 20px 56px 20px;
+  overflow: hidden;
+}
+
+.bb-x-special-banner:has(.bb-x-floor) {
+  padding-top: 36px;
+}
+
+.bb-x-card-body-wrap.bb-x-card-body-after-banner {
+  padding-top: 12px;
+}
+
+.bb-x-left:has(> .bb-x-special-banner) {
+  padding-top: 0;
+}
+
+.bb-x-left > .bb-x-special-banner {
+  margin: 0 -24px 14px -24px;
+  padding: 20px 24px 56px 24px;
+}
+
+.bb-x-left > .bb-x-special-banner:has(.bb-x-floor) {
+  padding-top: 36px;
+}
+
+/* Artwork layer (softened + positioned to showcase bottom-right mascot) */
+.bb-x-special-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background-position: bottom right;
+  background-repeat: no-repeat;
+  background-size: cover;
+  opacity: 0.82;
+}
+
+html[data-theme="dark"] .bb-x-special-banner::before {
+  opacity: 0.78;
+}
+
+/* Official Bahamut light-mode backgrounds */
+.c-post--feature .bb-x-special-banner::before {
+  background-image: url("https://i2.bahamut.com.tw/forum/background/feature.jpg?v=20170731");
+}
+
+.c-post--manager .bb-x-special-banner::before {
+  background-image: url("https://i2.bahamut.com.tw/forum/background/manager.jpg?v=20170731");
+}
+
+.c-post--expert .bb-x-special-banner::before {
+  background-image: url("https://i2.bahamut.com.tw/forum/background/expert.jpg?v=20170731");
+}
+
+.c-post--donate .bb-x-special-banner::before {
+  background-image: url("https://i2.bahamut.com.tw/forum/background/c_bg_donate.jpg");
+}
+
+/* Official Bahamut dark-mode backgrounds */
+html[data-theme="dark"] .c-post--feature .bb-x-special-banner::before {
+  background-image: url("https://i2.bahamut.com.tw/forum/background/feature-dark.jpg");
+}
+
+html[data-theme="dark"] .c-post--manager .bb-x-special-banner::before {
+  background-image: url("https://i2.bahamut.com.tw/forum/background/manager-dark.jpg");
+}
+
+html[data-theme="dark"] .c-post--expert .bb-x-special-banner::before {
+  background-image: url("https://i2.bahamut.com.tw/forum/background/expert-dark.jpg");
+}
+
+html[data-theme="dark"] .c-post--donate .bb-x-special-banner::before {
+  background-image: url("https://i2.bahamut.com.tw/forum/background/c_bg_donate-dark.jpg");
+}
+
+/* Directional scrim: fade artwork smoothly on the left/top so all text stays crisp,
+ * while keeping the bottom-right mascot & speech bubble clearly visible. */
+.bb-x-special-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      to right,
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(255, 255, 255, 0.85) 42%,
+      rgba(255, 255, 255, 0.36) 68%,
+      rgba(255, 255, 255, 0.06) 88%,
+      rgba(255, 255, 255, 0.16) 100%
+    ),
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.5) 0%,
+      transparent 38%,
+      transparent 90%,
+      #ffffff 100%
+    );
+}
+
+html[data-theme="dark"] .bb-x-special-banner::after {
+  background:
+    linear-gradient(
+      to right,
+      rgba(35, 35, 37, 0.95) 0%,
+      rgba(35, 35, 37, 0.85) 42%,
+      rgba(35, 35, 37, 0.38) 68%,
+      rgba(35, 35, 37, 0.08) 88%,
+      rgba(35, 35, 37, 0.2) 100%
+    ),
+    linear-gradient(
+      to bottom,
+      rgba(35, 35, 37, 0.5) 0%,
+      transparent 38%,
+      transparent 90%,
+      #232325 100%
+    );
+}
+
+html[data-theme="dark"] .bb-x-left > .bb-x-special-banner::after {
+  background:
+    linear-gradient(
+      to right,
+      rgba(28, 28, 30, 0.95) 0%,
+      rgba(28, 28, 30, 0.85) 42%,
+      rgba(28, 28, 30, 0.38) 68%,
+      rgba(28, 28, 30, 0.08) 88%,
+      rgba(28, 28, 30, 0.2) 100%
+    ),
+    linear-gradient(
+      to bottom,
+      rgba(28, 28, 30, 0.5) 0%,
+      transparent 38%,
+      transparent 90%,
+      #1c1c1e 100%
+    );
+}
+
+/* Inner layout refinements inside special banner */
+.bb-x-special-banner .bb-x-thread-title {
+  padding: 0 0 12px 0;
+  margin-bottom: 14px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+}
+
+html[data-theme="dark"] .bb-x-special-banner .bb-x-thread-title {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.bb-x-special-banner .bb-x-thread-h1 {
+  text-shadow: 0 1px 6px rgba(255, 255, 255, 0.85);
+}
+
+html[data-theme="dark"] .bb-x-special-banner .bb-x-thread-h1 {
+  text-shadow: 0 1px 6px rgba(20, 20, 22, 0.9);
+}
+
+.bb-x-special-banner .bb-x-header {
+  margin-bottom: 0;
+}
+
+.bb-x-special-banner .bb-x-floor {
+  z-index: 1;
+}
+
+/* Frosted pill behind right-side GP/BP so numbers stay legible over artwork */
+.bb-x-special-banner .bb-x-postcount .postgp,
+.bb-x-special-banner .bb-x-postcount .postbp {
+  border-radius: 4px !important;
+  padding: 0 6px !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+  backdrop-filter: blur(4px);
+  margin-left: 4px !important;
+}
+
+html[data-theme="dark"] .bb-x-special-banner .bb-x-postcount .postgp,
+html[data-theme="dark"] .bb-x-special-banner .bb-x-postcount .postbp {
+  background: rgba(24, 24, 27, 0.76) !important;
+  color: #d4d4d8 !important;
 }
 
 /* Post body inside left pane (Twitter-clean media & spacing, NO truncation) */

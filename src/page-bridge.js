@@ -1,6 +1,155 @@
 (() => {
   'use strict';
 
+  function getCommentSnC(item) {
+    if (!item) return null;
+    const directMatch = item.id?.match(/^Commendcontent_(\d+)$/);
+    if (directMatch) return Number(directMatch[1]);
+    const inner = item.querySelector?.('[id^="Commendcontent_"]');
+    const innerMatch = inner?.id?.match(/^Commendcontent_(\d+)$/);
+    return innerMatch ? Number(innerMatch[1]) : null;
+  }
+
+  function sortCommentList(commendList, desc, replyFooter) {
+    if (!commendList) return;
+    const items = Array.from(commendList.querySelectorAll(':scope > .c-reply__item'));
+    if (items.length > 1) {
+      const withSnC = items.map((el) => ({ el, snC: getCommentSnC(el) }));
+      const allHaveSnC = withSnC.every((x) => Number.isFinite(x.snC));
+      if (allHaveSnC) {
+        withSnC
+          .sort((a, b) => (desc ? b.snC - a.snC : a.snC - b.snC))
+          .forEach(({ el }) => commendList.appendChild(el));
+      } else if (Boolean(desc) !== Boolean(replyFooter?._bbSortDesc)) {
+        items.reverse().forEach((item) => commendList.appendChild(item));
+      }
+    }
+    if (replyFooter) {
+      replyFooter._bbSortDesc = Boolean(desc);
+    }
+  }
+
+  function bindCommentSortControl(postEl, { appendToTarget = null, syncMoreReply = false } = {}) {
+    const replyFooter = postEl?.querySelector('.c-post__footer.c-reply');
+    if (!replyFooter) return false;
+
+    const commendList = replyFooter.querySelector('[id^="Commendlist_"]');
+    const sortReplyBtn = postEl.querySelector('.bb-x-comments-header .sort-reply, .c-reply__head .sort-reply');
+    const sortReplyText = sortReplyBtn?.querySelector('.sort-reply-text');
+    if (!commendList || !sortReplyBtn || typeof window.tippy !== 'function') return false;
+
+    if (sortReplyBtn._bbSortBound) return true;
+    sortReplyBtn._bbSortBound = true;
+
+    if (typeof replyFooter._bbSortDesc !== 'boolean') {
+      const labelText = sortReplyText?.textContent || '';
+      if (labelText.includes('從新到舊')) {
+        replyFooter._bbSortDesc = true;
+      } else if (labelText.includes('從舊到新')) {
+        replyFooter._bbSortDesc = false;
+      } else {
+        replyFooter._bbSortDesc = window.Cookies?.get?.('ckFORUM_commentSort') === 'true';
+      }
+    }
+
+    if (sortReplyBtn._tippy) {
+      try { sortReplyBtn._tippy.destroy(); } catch (_) {}
+    }
+
+    // Prevent clicks from bubbling to Bahamut's native #BH-master tippy delegate
+    sortReplyBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+
+    const getTheme = () =>
+      document.documentElement.getAttribute('data-theme') === 'dark' ||
+      Boolean(window.Util?.Theme?.Dark?.applying?.())
+        ? 'dark'
+        : 'light';
+
+    window.tippy(sortReplyBtn, {
+      allowHTML: true,
+      placement: 'bottom-end',
+      interactive: true,
+      theme: getTheme(),
+      trigger: 'click',
+      zIndex: 9999,
+      appendTo: () => appendToTarget || document.body,
+      content: '',
+      onShow(instance) {
+        instance.setProps({ theme: getTheme() });
+
+        const menu = document.createElement('div');
+        menu.className = 'dropdown-menu';
+        const ul = document.createElement('ul');
+
+        const options = [
+          { label: '從舊到新', desc: false },
+          { label: '從新到舊', desc: true }
+        ];
+
+        for (const opt of options) {
+          const li = document.createElement('li');
+          const a = document.createElement('a');
+          a.href = 'javascript:;';
+          a.textContent = opt.label;
+          a.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+
+            if (opt.desc) {
+              window.Cookies?.set?.('ckFORUM_commentSort', true, {
+                expires: 365,
+                domain: 'forum.gamer.com.tw'
+              });
+            } else {
+              window.Cookies?.remove?.('ckFORUM_commentSort', {
+                domain: 'forum.gamer.com.tw'
+              });
+            }
+
+            sortCommentList(commendList, opt.desc, replyFooter);
+
+            if (sortReplyText) {
+              sortReplyText.textContent = `排序：${opt.label}`;
+            }
+            instance.hide();
+          });
+          li.appendChild(a);
+          ul.appendChild(li);
+        }
+
+        menu.appendChild(ul);
+        instance.setContent(menu);
+      }
+    });
+
+    if (syncMoreReply) {
+      const moreReplyBtn = replyFooter.querySelector('.c-reply__head .more-reply');
+      if (moreReplyBtn && !moreReplyBtn._bbSortSyncBound) {
+        moreReplyBtn._bbSortSyncBound = true;
+        moreReplyBtn.addEventListener('click', () => {
+          const isDesc = window.Cookies?.get?.('ckFORUM_commentSort') === 'true';
+          replyFooter._bbSortDesc = isDesc;
+          if (sortReplyText) {
+            sortReplyText.textContent = isDesc ? '排序：從新到舊' : '排序：從舊到新';
+          }
+        });
+      }
+    }
+
+    return true;
+  }
+
+  function bindMainPageCommentSorts() {
+    document.querySelectorAll('.main-container__center section.c-section[id^="post_"]').forEach((postEl) => {
+      try {
+        bindCommentSortControl(postEl, { syncMoreReply: true });
+      } catch (_) {}
+    });
+  }
+
   function hydrateCommentListScoped(listEl, C) {
     if (!listEl || !C) return;
     try {
@@ -154,10 +303,7 @@
         if (typeof replyFooter._bbInitialCommentsHtml === 'string') {
           commendList.innerHTML = replyFooter._bbInitialCommentsHtml;
           if (Boolean(replyFooter._bbSortDesc) !== Boolean(replyFooter._bbInitialSortDesc)) {
-            const items = Array.from(commendList.querySelectorAll(':scope > .c-reply__item'));
-            if (items.length > 1) {
-              items.reverse().forEach((item) => commendList.appendChild(item));
-            }
+            sortCommentList(commendList, Boolean(replyFooter._bbSortDesc), replyFooter);
           }
           hydrateCommentListScoped(commendList, C);
         }
@@ -177,74 +323,8 @@
       });
     }
 
-    // 3. Scoped comment sort dropdown (native commentSortTippy only delegates on #BH-master)
-    if (sortReplyBtn && commendList && typeof window.tippy === 'function') {
-      const isDark =
-        document.documentElement.getAttribute('data-theme') === 'dark' ||
-        Boolean(window.Util?.Theme?.Dark?.applying?.());
-
-      window.tippy(sortReplyBtn, {
-        allowHTML: true,
-        placement: 'bottom-end',
-        interactive: true,
-        theme: isDark ? 'dark' : 'light',
-        trigger: 'click',
-        zIndex: 9999,
-        appendTo: () => dialogBackdrop,
-        content: '',
-        onShow(instance) {
-          const menu = document.createElement('div');
-          menu.className = 'dropdown-menu';
-          const ul = document.createElement('ul');
-
-          const options = [
-            { label: '從舊到新', desc: false },
-            { label: '從新到舊', desc: true }
-          ];
-
-          for (const opt of options) {
-            const li = document.createElement('li');
-            const a = document.createElement('a');
-            a.href = 'javascript:;';
-            a.textContent = opt.label;
-            a.addEventListener('click', (ev) => {
-              ev.preventDefault();
-              ev.stopPropagation();
-
-              const prevDesc = Boolean(replyFooter._bbSortDesc);
-              if (opt.desc) {
-                window.Cookies?.set?.('ckFORUM_commentSort', true, {
-                  expires: 365,
-                  domain: 'forum.gamer.com.tw'
-                });
-              } else {
-                window.Cookies?.remove?.('ckFORUM_commentSort', {
-                  domain: 'forum.gamer.com.tw'
-                });
-              }
-
-              if (opt.desc !== prevDesc) {
-                const items = Array.from(commendList.querySelectorAll(':scope > .c-reply__item'));
-                if (items.length > 1) {
-                  items.reverse().forEach((item) => commendList.appendChild(item));
-                }
-                replyFooter._bbSortDesc = opt.desc;
-              }
-
-              if (sortReplyText) {
-                sortReplyText.textContent = `排序：${opt.label}`;
-              }
-              instance.hide();
-            });
-            li.appendChild(a);
-            ul.appendChild(li);
-          }
-
-          menu.appendChild(ul);
-          instance.setContent(menu);
-        }
-      });
-    }
+    // 3. Scoped comment sort dropdown
+    bindCommentSortControl(postEl, { appendToTarget: dialogBackdrop });
 
     // 4. Direct image upload button handler (works reliably inside dialog + uses post's own bsn)
     const insertImgBtn = replyFooter.querySelector('.c-reply__editor .comment_icon a[title="插入圖片"]');
@@ -387,6 +467,10 @@
         if (isNoticeDialog) {
           try {
             bindDialogCommentControls(container, postEl, C);
+          } catch (_) {}
+        } else {
+          try {
+            bindCommentSortControl(postEl, { syncMoreReply: true });
           } catch (_) {}
         }
       }
@@ -550,9 +634,17 @@
     };
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', installNoReloadPost, { once: true });
-  } else {
+  function initPageBridge() {
     installNoReloadPost();
+    bindMainPageCommentSorts();
   }
+
+  window.addEventListener('bb:bind-comment-sort', bindMainPageCommentSorts);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPageBridge, { once: true });
+  } else {
+    initPageBridge();
+  }
+  window.addEventListener('load', bindMainPageCommentSorts, { once: true });
 })();
