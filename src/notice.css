@@ -355,27 +355,6 @@ html[data-theme="dark"] .chat-popover .btn__group {
   box-shadow: none !important;
 }
 
-/* Custom icon alignment for Better Baha toggle in .member-popover */
-.member-popover .bb-popover-svg-icon {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 22px !important;
-  height: 22px !important;
-  flex-shrink: 0 !important;
-  color: #666666 !important;
-}
-
-html[data-theme="dark"] .member-popover .bb-popover-svg-icon {
-  color: #a7a6ad !important;
-}
-
-.member-popover .bb-popover-svg-icon svg {
-  width: 20px !important;
-  height: 20px !important;
-  fill: currentColor !important;
-}
-
 /* =========================================================
  * Topbar Classic Boards Button & Dialog (Right of Chat)
  * ========================================================= */
