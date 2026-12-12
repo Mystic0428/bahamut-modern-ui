@@ -1927,7 +1927,135 @@
       `;
     }
 
+    const quarantinedBgPosts = [];
+
+    function makeStashedId(id) {
+      const idx = id.indexOf('_');
+      if (idx !== -1) {
+        return `${id.slice(0, idx + 1)}__bb_bg_${id.slice(idx + 1)}`;
+      }
+      return `__bb_bg_${id}`;
+    }
+
+    function escapeSelectorId(id) {
+      return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id.replace(/([^\w-])/g, '\\$1');
+    }
+
+    function quarantineConflictingBackgroundPosts(postIds) {
+      restoreQuarantinedBackgroundPosts({ syncComments: false, clearDialog: false });
+      const center = document.querySelector('.main-container__center');
+      if (!center || !Array.isArray(postIds) || postIds.length === 0) return;
+
+      for (const postId of postIds) {
+        if (!postId) continue;
+        const bgPost = center.querySelector(`section.c-section[id="${escapeSelectorId(postId)}"]`);
+        if (!bgPost) continue;
+
+        const stashedIds = [];
+        const idNodes = [bgPost, ...bgPost.querySelectorAll('[id]')];
+        for (const el of idNodes) {
+          const origId = el.id;
+          if (!origId) continue;
+          stashedIds.push({ el, id: origId });
+          el.id = makeStashedId(origId);
+        }
+
+        const stashedSnbs = [];
+        for (const el of bgPost.querySelectorAll('[data-snb]')) {
+          const origSnb = el.getAttribute('data-snb');
+          if (origSnb === null) continue;
+          stashedSnbs.push({ el, snb: origSnb });
+          el.removeAttribute('data-snb');
+        }
+
+        quarantinedBgPosts.push({
+          bgPost,
+          originalPostId: postId,
+          stashedIds,
+          stashedSnbs,
+          commentDirty: false,
+          observer: null
+        });
+      }
+    }
+
+    function watchDialogCommentsForSync() {
+      for (const entry of quarantinedBgPosts) {
+        const dialogPost = bodyEl.querySelector(`#${escapeSelectorId(entry.originalPostId)}`);
+        const dialogList = dialogPost?.querySelector('[id^="Commendlist_"]');
+        if (!dialogList) continue;
+
+        const observer = new MutationObserver(() => {
+          entry.commentDirty = true;
+        });
+        observer.observe(dialogList, { childList: true });
+        entry.observer = observer;
+      }
+    }
+
+    function restoreQuarantinedBackgroundPosts({ syncComments = true, clearDialog = false } = {}) {
+      const pendingSyncs = [];
+
+      for (const entry of quarantinedBgPosts) {
+        if (entry.observer) {
+          entry.observer.disconnect();
+          entry.observer = null;
+        }
+        if (syncComments && entry.commentDirty) {
+          const dialogPost = bodyEl.querySelector(`#${escapeSelectorId(entry.originalPostId)}`);
+          const dialogList = dialogPost?.querySelector('[id^="Commendlist_"]');
+          if (dialogList) {
+            pendingSyncs.push({
+              bgPost: entry.bgPost,
+              originalPostId: entry.originalPostId,
+              listHtml: dialogList.innerHTML
+            });
+          }
+        }
+      }
+
+      if (clearDialog) {
+        bodyEl.innerHTML = '';
+      }
+
+      while (quarantinedBgPosts.length > 0) {
+        const entry = quarantinedBgPosts.pop();
+        for (const item of entry.stashedIds) {
+          item.el.id = item.id;
+        }
+        for (const item of entry.stashedSnbs) {
+          item.el.setAttribute('data-snb', item.snb);
+        }
+      }
+
+      if (pendingSyncs.length > 0) {
+        const syncedPostIds = [];
+        for (const sync of pendingSyncs) {
+          const bgList = sync.bgPost.querySelector('[id^="Commendlist_"]');
+          if (!bgList) continue;
+          bgList.innerHTML = sync.listHtml;
+
+          const bgFooter = sync.bgPost.querySelector('.c-post__footer.c-reply');
+          const bgTitle = bgFooter?.querySelector('.bb-x-comments-title');
+          if (bgFooter && bgTitle) {
+            const visibleCount = bgList.querySelectorAll('.c-reply__item').length;
+            const moreBtn = bgFooter.querySelector('.c-reply__head .more-reply');
+            const moreHidden = !moreBtn || moreBtn.classList.contains('is-hide') || moreBtn.style.display === 'none';
+            const hiddenMatch = !moreHidden ? (moreBtn.textContent || '').match(/(\d+)/) : null;
+            const hiddenCount = hiddenMatch ? parseInt(hiddenMatch[1], 10) : 0;
+            bgTitle.textContent = `留言 (${visibleCount + hiddenCount})`;
+          }
+          syncedPostIds.push(sync.originalPostId);
+        }
+
+        if (syncedPostIds.length > 0) {
+          window.dispatchEvent(new CustomEvent('bb:hydrate-posts', { detail: { postIds: syncedPostIds } }));
+        }
+      }
+    }
+
     function openDialog(urlStr, fallbackTitle) {
+      restoreQuarantinedBackgroundPosts({ syncComments: true, clearDialog: true });
       titleEl.textContent = fallbackTitle || '載入通知中…';
       extLinkEl.href = urlStr;
       bodyEl.classList.remove('bb-multi-post');
@@ -1936,6 +2064,7 @@
     }
 
     function closeDialog() {
+      restoreQuarantinedBackgroundPosts({ syncComments: true, clearDialog: true });
       backdrop.classList.remove('bb-open');
       activeRequestId++;
     }
@@ -2027,6 +2156,7 @@
           frag.appendChild(imported);
         }
 
+        quarantineConflictingBackgroundPosts(postsToShow.map((p) => p.id).filter(Boolean));
         bodyEl.innerHTML = '';
         bodyEl.appendChild(frag);
         bodyEl.scrollTop = 0;
@@ -2037,6 +2167,7 @@
             detail: { containerSelector: '.bb-notice-dialog-body' }
           })
         );
+        watchDialogCommentsForSync();
 
         // Scroll to & highlight the target comment inside the right pane if URL had a hash,
         // or keep the comments pane pinned to the bottom for "有了新的留言" notifications
