@@ -367,14 +367,28 @@
     );
   }
 
+  function readCachedBooleanSetting(storageKey, defaultValue = true) {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return saved === null ? defaultValue : saved === 'true';
+    } catch (_) {
+      return defaultValue;
+    }
+  }
+
+  function writeCachedBooleanSetting(storageKey, value) {
+    try {
+      localStorage.setItem(storageKey, value ? 'true' : 'false');
+    } catch (_) {}
+  }
+
   function readBooleanSetting(storageKey, callback) {
     if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
       chrome.storage.sync.get({ [storageKey]: true }, (res) => {
         callback(res[storageKey] !== false);
       });
     } else {
-      const saved = localStorage.getItem(storageKey);
-      callback(saved === null ? true : saved === 'true');
+      callback(readCachedBooleanSetting(storageKey, true));
     }
   }
 
@@ -1114,8 +1128,12 @@
       { rootMargin: '450px 0px' }
     );
 
+    let pagerReadyApplied = false;
     function setAutoPagerEnabled(enabled) {
-      autoPagerEnabled = Boolean(enabled);
+      const nextEnabled = Boolean(enabled);
+      if (pagerReadyApplied && autoPagerEnabled === nextEnabled) return;
+      pagerReadyApplied = true;
+      autoPagerEnabled = nextEnabled;
       document.body.classList.add('bb-pager-ready');
       if (autoPagerEnabled && pageBtn) {
         document.body.classList.add('bb-autopager-active');
@@ -1126,18 +1144,26 @@
       }
     }
 
+    // Apply synchronously from localStorage cache before first anchor alignment to avoid async layout shift
+    setAutoPagerEnabled(readCachedBooleanSetting(STORAGE_KEY, true));
+
     readAutoPagerSetting((enabled) => {
+      writeCachedBooleanSetting(STORAGE_KEY, enabled);
       setAutoPagerEnabled(enabled);
     });
 
     window.addEventListener('bb:autopager-setting', (event) => {
-      setAutoPagerEnabled(event?.detail?.enabled !== false);
+      const nextEnabled = event?.detail?.enabled !== false;
+      writeCachedBooleanSetting(STORAGE_KEY, nextEnabled);
+      setAutoPagerEnabled(nextEnabled);
     });
 
     if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName === 'sync' && changes[STORAGE_KEY]) {
-          setAutoPagerEnabled(changes[STORAGE_KEY].newValue !== false);
+          const nextEnabled = changes[STORAGE_KEY].newValue !== false;
+          writeCachedBooleanSetting(STORAGE_KEY, nextEnabled);
+          setAutoPagerEnabled(nextEnabled);
         }
       });
     }

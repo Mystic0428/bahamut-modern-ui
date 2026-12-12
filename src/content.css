@@ -301,9 +301,19 @@ section.c-section:has(> .c-section__main.popular) {
 
 /* =========================================================
  * Bidirectional Infinite Scroll (Auto-Pager)
+ * Reserve exact 44px (+12px margin-bottom) slot before bb-pager-ready
+ * to prevent layout shift when pager bar or native #BH-pagebtn appears.
  * ========================================================= */
 body:not(.bb-pager-ready) section.c-section:has(> .c-section__main.page) {
-  display: none !important;
+  visibility: hidden !important;
+  box-sizing: border-box !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  margin: 0 7px 12px 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
 }
 
 body.bb-autopager-active section.c-section:has(> .c-section__main.page) {
@@ -319,13 +329,16 @@ body:not(.bb-autopager-active) .bb-pager-bar {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  box-sizing: border-box;
+  min-height: 44px;
   margin: 0 7px 12px 0;
-  padding: 12px 16px;
+  padding: 10px 16px;
   border-radius: 6px;
   background: #ffffff;
   border: 1px solid rgba(0, 0, 0, 0.08);
   color: #555555;
   font-size: 13px;
+  line-height: 22px;
   user-select: none;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
