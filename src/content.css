@@ -928,8 +928,9 @@ html[data-theme="dark"] .main-container__center .c-article__content a.photoswipe
   height: 120px !important;
   max-width: 120px !important;
   max-height: 120px !important;
+  margin: 4px 0 !important;
   object-fit: contain !important;
-  vertical-align: bottom !important;
+  vertical-align: top !important;
 }
 
 .main-container__center [id^="Commendlist_"] a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[data-src*="im.bahamut.com.tw/sticker/"])),
