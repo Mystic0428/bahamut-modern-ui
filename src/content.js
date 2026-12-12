@@ -128,7 +128,7 @@
       handleLink.href = profileHref;
       handleLink.target = '_blank';
       handleLink.rel = 'noopener';
-      handleLink.textContent = `@${userid}`;
+      handleLink.textContent = userid;
       lineDiv.appendChild(handleLink);
     }
 
@@ -459,7 +459,7 @@
       quickTool.appendChild(triggerBtn);
     }
 
-    // Add "看我的文" button right below "回文" (opens in new tab)
+    // Add "看我的文" button right below "回文" (opens in new tab, jumping to last floor)
     function buildMyPostsUrl(userId) {
       const sp = new URLSearchParams(location.search);
       const bsn = sp.get('bsn') || document.querySelector('form[name="frm"] input[name="bsn"]')?.value || '';
@@ -469,7 +469,8 @@
       const subbsn = sp.get('subbsn');
       if (subbsn) params.set('subbsn', subbsn);
       params.set('s_author', userId);
-      return `https://forum.gamer.com.tw/C.php?${params.toString()}`;
+      params.set('last', '1');
+      return `https://forum.gamer.com.tw/C.php?${params.toString()}#down`;
     }
 
     const myUserId = resolveMyUserId();
@@ -480,7 +481,7 @@
       myPostsBtn.href = myPostsUrl;
       myPostsBtn.target = '_blank';
       myPostsBtn.rel = 'noopener';
-      myPostsBtn.setAttribute('title', `看我的文（${myUserId}，另開新分頁）`);
+      myPostsBtn.setAttribute('title', `看我的文・跳到最後一樓（${myUserId}，另開新分頁）`);
       myPostsBtn.innerHTML = `
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2.5c-3.33 0-10 1.67-10 5V22h20v-2.5c0-3.33-6.67-5-10-5z"/>
@@ -693,12 +694,15 @@
       return bar;
     }
 
-    // Insert top bar right before the first post (or its anchor <a name="...">)
+    // Insert top bar right before the first post (and all its leading <a name="..."> anchors)
     const firstPost = initialPosts[0];
-    const firstAnchor =
-      firstPost.previousElementSibling?.tagName === 'A' && firstPost.previousElementSibling.getAttribute('name')
-        ? firstPost.previousElementSibling
-        : firstPost;
+    let firstAnchor = firstPost;
+    while (
+      firstAnchor.previousElementSibling?.tagName === 'A' &&
+      firstAnchor.previousElementSibling.getAttribute('name')
+    ) {
+      firstAnchor = firstAnchor.previousElementSibling;
+    }
 
     const topBar = createBar('bb-pager-top');
     firstAnchor.before(topBar);
@@ -2408,7 +2412,14 @@
       if (byPostId) return byPostId;
       const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(rawHash) : rawHash.replace(/"/g, '\\"');
       const byName = document.querySelector(`a[name="${escaped}"]`);
-      return byName?.nextElementSibling || byName || null;
+      if (byName) {
+        let next = byName.nextElementSibling;
+        while (next && next.tagName === 'A' && !next.textContent.trim()) {
+          next = next.nextElementSibling;
+        }
+        return next || byName;
+      }
+      return null;
     };
 
     const target = findTarget();
