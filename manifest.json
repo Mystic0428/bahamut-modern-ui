@@ -1,51 +1,31 @@
 {
   "manifest_version": 3,
   "name": "Bahamut Modern UI - 巴哈姆特現代介面重構 (by ude yubi)",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "author": "ude yubi",
-  "description": "巴哈姆特哈啦區現代化前端重構：卡片式樓層排版、特殊文章橫幅（精華／板務／達人／金選）、雙向無限滾動換頁、無刷新快速回覆彈窗、單樓通知快速預覽、留言排序修復、寬敞通知與聊天選單（by ude yubi）。",
+  "description": "巴哈姆特哈啦區現代化前端重構：卡片式樓層排版、特殊文章橫幅（精華／板務／達人／金選）、雙向無限滾動換頁、無刷新快速回覆彈窗、單樓通知快速預覽、專屬擴充控制面板（by ude yubi）。",
   "permissions": [
-    "storage"
+    "storage",
+    "scripting"
   ],
-  "content_scripts": [
-    {
-      "matches": [
-        "https://*.gamer.com.tw/*"
-      ],
-      "css": ["src/notice.css"],
-      "run_at": "document_start"
-    },
-    {
-      "matches": [
-        "https://*.gamer.com.tw/*"
-      ],
-      "js": ["src/global.js"],
-      "run_at": "document_end"
-    },
-    {
-      "matches": [
-        "https://forum.gamer.com.tw/C.php*",
-        "https://forum.gamer.com.tw/Co.php*"
-      ],
-      "css": ["src/content.css"],
-      "run_at": "document_start"
-    },
-    {
-      "matches": [
-        "https://forum.gamer.com.tw/C.php*",
-        "https://forum.gamer.com.tw/Co.php*"
-      ],
-      "js": ["src/content.js"],
-      "run_at": "document_end"
-    },
-    {
-      "matches": [
-        "https://forum.gamer.com.tw/C.php*",
-        "https://forum.gamer.com.tw/Co.php*"
-      ],
-      "js": ["src/page-bridge.js"],
-      "run_at": "document_end",
-      "world": "MAIN"
+  "host_permissions": [
+    "https://*.gamer.com.tw/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Bahamut Modern UI (by ude yubi)",
+    "default_popup": "src/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
     }
-  ]
+  },
+  "background": {
+    "service_worker": "src/background.js"
+  }
 }

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bahamut Modern UI</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup-root">
+    <!-- Header -->
+    <header class="popup-header">
+      <div class="header-left">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <rect x="4" y="4.5" width="10" height="3.2" rx="1.2" fill="#5eead4" />
+            <rect x="4" y="10.4" width="16" height="3.2" rx="1.2" fill="#ffffff" />
+            <rect x="4" y="16.3" width="12.5" height="3.2" rx="1.2" fill="#e2e8f0" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-kicker">BAHAMUT MODERN UI · BY UDE YUBI</div>
+          <h1 class="brand-title">巴哈姆特現代介面重構</h1>
+        </div>
+      </div>
+      <span class="version-pill" id="versionPill">v0.7.0</span>
+    </header>
+
+    <!-- Main Body -->
+    <main class="popup-body">
+      <!-- Section 01: Master Switch -->
+      <section class="section">
+        <div class="section-label">
+          <span class="section-num">01</span>
+          <span>介面總開關</span>
+        </div>
+
+        <label class="setting-row setting-row--master" for="masterToggle">
+          <div class="setting-info">
+            <div class="setting-title">啟用現代化介面</div>
+            <div class="setting-desc">關閉後完全停用腳本與樣式，還原巴哈姆特原版頁面</div>
+          </div>
+          <span class="switch">
+            <input type="checkbox" id="masterToggle" checked />
+            <span class="slider"></span>
+          </span>
+        </label>
+
+        <div class="reload-banner" id="reloadBanner" hidden>
+          <span class="reload-text">總開關已變更，重新整理巴哈頁面即可生效</span>
+          <button type="button" class="reload-btn" id="reloadBtn">重新整理</button>
+        </div>
+      </section>
+
+      <div class="divider"></div>
+
+      <!-- Section 02: Feature Toggles -->
+      <section class="section" id="subSettingsSection">
+        <div class="section-label">
+          <span class="section-num">02</span>
+          <span>閱讀與互動設定</span>
+        </div>
+
+        <label class="setting-row" for="autoPagerToggle">
+          <div class="setting-info">
+            <div class="setting-title">自動載入換頁</div>
+            <div class="setting-desc">上下滑動自動載入前後頁；關閉則顯示原版頁數切換</div>
+          </div>
+          <span class="switch">
+            <input type="checkbox" id="autoPagerToggle" checked />
+            <span class="slider"></span>
+          </span>
+        </label>
+
+        <label class="setting-row" for="noticePreviewToggle">
+          <div class="setting-info">
+            <div class="setting-title">通知快速預覽</div>
+            <div class="setting-desc">點擊單樓通知以左右分欄彈窗預覽；關閉則另開新分頁</div>
+          </div>
+          <span class="switch">
+            <input type="checkbox" id="noticePreviewToggle" checked />
+            <span class="slider"></span>
+          </span>
+        </label>
+      </section>
+
+      <!-- Disclaimer -->
+      <div class="disclaimer-box">
+        <svg class="disclaimer-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 6a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 6zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" />
+        </svg>
+        <p class="disclaimer-text">
+          目前仍處於<strong>測試開發階段</strong>。若須進行<strong>板務管理等重要決策操作</strong>，建議先關閉上方總開關並重新整理，暫時切換回巴哈姆特原版介面。
+        </p>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="popup-footer">
+      <span class="dev-credit">Developed by <strong>ude yubi</strong></span>
+      <a
+        class="github-link"
+        href="https://github.com/udeyubi/bahamut-modern-ui"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+        </svg>
+        <span>GitHub</span>
+      </a>
+    </footer>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
