@@ -825,13 +825,18 @@ html[data-theme="dark"] .bb-x-thread-h1 {
   margin: 8px 0 !important;
 }
 
-/* Bahamut stickers: keep native proportions without photo frame or rounded crop */
+/* Bahamut stickers (main post): reserve uniform 240x240 box from document_start (0px shift) */
+.main-container__center .c-article__content img[src*="im.bahamut.com.tw/sticker/"],
+.main-container__center .c-article__content img[data-src*="im.bahamut.com.tw/sticker/"],
 .bb-x-card-body-wrap .c-article__content img[src*="im.bahamut.com.tw/sticker/"],
-.bb-x-left .c-article__content img[src*="im.bahamut.com.tw/sticker/"] {
+.bb-x-card-body-wrap .c-article__content img[data-src*="im.bahamut.com.tw/sticker/"],
+.bb-x-left .c-article__content img[src*="im.bahamut.com.tw/sticker/"],
+.bb-x-left .c-article__content img[data-src*="im.bahamut.com.tw/sticker/"] {
   display: inline-block !important;
-  width: auto !important;
-  height: auto !important;
+  width: 240px !important;
+  height: 240px !important;
   max-width: 100% !important;
+  object-fit: contain !important;
   border-radius: 0 !important;
   margin: 4px 2px !important;
   vertical-align: bottom !important;
@@ -851,7 +856,7 @@ html[data-theme="dark"] .bb-x-thread-h1 {
 }
 
 /* Fixed-height frame for article photos/GIFs (0px layout shift on lazy load; click opens full-res PhotoSwipe) */
-.main-container__center .c-article__content a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[src*="/editor/emotion/"])) {
+.main-container__center .c-article__content a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[data-src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[src*="/editor/emotion/"])) {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -866,7 +871,7 @@ html[data-theme="dark"] .bb-x-thread-h1 {
   box-sizing: border-box !important;
 }
 
-html[data-theme="dark"] .main-container__center .c-article__content a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[src*="/editor/emotion/"])) {
+html[data-theme="dark"] .main-container__center .c-article__content a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[data-src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[src*="/editor/emotion/"])) {
   background-color: #18181b !important;
   border-color: rgba(255, 255, 255, 0.08) !important;
 }
@@ -891,7 +896,88 @@ html[data-theme="dark"] .main-container__center .c-article__content a.photoswipe
   ) !important;
 }
 
-.main-container__center .c-article__content a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[src*="/editor/emotion/"])) > img {
+.main-container__center .c-article__content a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[data-src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[src*="/editor/emotion/"])) > img {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+}
+
+/* =========================================================
+ * Comment Section Lazy-Load Height Reservations (0px CLS)
+ * 1. Avatars: 40x40
+ * 2. Bahamut stickers: 120x120 (match both src & data-src before lazyload)
+ * 3. Attached photos: 160x120 thumbnail frame + shimmer
+ * ========================================================= */
+.main-container__center [id^="Commendlist_"] img.gamercard,
+.bb-x-right [id^="Commendlist_"] img.gamercard {
+  width: 40px !important;
+  height: 40px !important;
+  object-fit: cover !important;
+}
+
+.main-container__center [id^="Commendlist_"] img[src*="im.bahamut.com.tw/sticker/"],
+.main-container__center [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"],
+.bb-x-right [id^="Commendlist_"] img[src*="im.bahamut.com.tw/sticker/"],
+.bb-x-right [id^="Commendlist_"] img[data-src*="im.bahamut.com.tw/sticker/"] {
+  display: inline-block !important;
+  width: 120px !important;
+  height: 120px !important;
+  max-width: 120px !important;
+  max-height: 120px !important;
+  object-fit: contain !important;
+  vertical-align: bottom !important;
+}
+
+.main-container__center [id^="Commendlist_"] a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[data-src*="im.bahamut.com.tw/sticker/"])),
+.bb-x-right [id^="Commendlist_"] a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[data-src*="im.bahamut.com.tw/sticker/"])) {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 160px !important;
+  height: 120px !important;
+  margin: 4px 0 !important;
+  border-radius: 8px !important;
+  overflow: hidden !important;
+  background-color: #f2f3f5 !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  box-sizing: border-box !important;
+  vertical-align: top !important;
+}
+
+html[data-theme="dark"] .main-container__center [id^="Commendlist_"] a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[data-src*="im.bahamut.com.tw/sticker/"])),
+html[data-theme="dark"] .bb-x-right [id^="Commendlist_"] a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[data-src*="im.bahamut.com.tw/sticker/"])) {
+  background-color: #18181b !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.main-container__center [id^="Commendlist_"] a.photoswipe-image:has(> img.lazyload:not(.lazyloaded)),
+.bb-x-right [id^="Commendlist_"] a.photoswipe-image:has(> img.lazyload:not(.lazyloaded)) {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.5) 50%,
+    rgba(255, 255, 255, 0) 100%
+  ) !important;
+  background-size: 200% 100% !important;
+  animation: bb-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+html[data-theme="dark"] .main-container__center [id^="Commendlist_"] a.photoswipe-image:has(> img.lazyload:not(.lazyloaded)),
+html[data-theme="dark"] .bb-x-right [id^="Commendlist_"] a.photoswipe-image:has(> img.lazyload:not(.lazyloaded)) {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.06) 50%,
+    rgba(255, 255, 255, 0) 100%
+  ) !important;
+}
+
+.main-container__center [id^="Commendlist_"] a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[data-src*="im.bahamut.com.tw/sticker/"])) > img,
+.bb-x-right [id^="Commendlist_"] a.photoswipe-image:not(:has(> img[src*="im.bahamut.com.tw/sticker/"])):not(:has(> img[data-src*="im.bahamut.com.tw/sticker/"])) > img {
   width: 100% !important;
   height: 100% !important;
   max-width: 100% !important;
