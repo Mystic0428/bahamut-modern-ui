@@ -2,6 +2,8 @@
 
 > **by ude yubi**
 
+![Bahamut Modern UI 主文卡片預覽](assets/banner.png)
+
 針對巴哈姆特哈啦區（`forum.gamer.com.tw`）打造的現代化前端介面重構 Chrome 擴充功能（Manifest V3），在不破壞原生功能的前提下，重新設計閱讀版面、互動流程與載入穩定度。
 
 ---
