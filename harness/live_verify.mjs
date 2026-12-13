@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { computeArtifactHash } from './lint.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -27,6 +27,7 @@ function parseArgs(argv) {
     clsMax: 0.01,
     waitMs: 1500,
     evalScript: null,
+    e2eScript: null,
     screenshot: null,
     headed: false,
     timeoutMs: 30000,
@@ -39,6 +40,7 @@ function parseArgs(argv) {
     else if (a === '--cls-max') args.clsMax = Number(argv[++i]);
     else if (a === '--wait-ms') args.waitMs = Number(argv[++i]);
     else if (a === '--eval-script') args.evalScript = argv[++i];
+    else if (a === '--e2e-script') args.e2eScript = argv[++i];
     else if (a === '--screenshot') args.screenshot = argv[++i];
     else if (a === '--headed') args.headed = true;
     else if (a === '--timeout-ms') args.timeoutMs = Number(argv[++i]);
@@ -341,7 +343,7 @@ export async function runLiveVerify(opts = {}) {
       inspected = inspectEval.result?.value ? JSON.parse(inspectEval.result.value) : [];
     }
 
-    // Optional custom lifecycle / state-transition eval script
+    // Optional custom lifecycle / state-transition eval script (page-context JS)
     let evalResult = null;
     if (opts.evalScript) {
       const scriptSrc = fs.readFileSync(path.resolve(ROOT, opts.evalScript), 'utf8');
@@ -354,6 +356,85 @@ export async function runLiveVerify(opts = {}) {
         evalResult = { ok: false, error: res.exceptionDetails.exception?.description || res.exceptionDetails.text };
       } else {
         evalResult = res.result?.value ?? { ok: true };
+      }
+    }
+
+    // Optional CDP-powered real-input E2E script (export default or export async function run(ctx))
+    let e2eResult = null;
+    if (opts.e2eScript) {
+      const absE2e = path.resolve(ROOT, opts.e2eScript);
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const evalJs = async (expression) => {
+        const res = await cdp.send('Runtime.evaluate', {
+          expression: `(async () => { return (${expression}); })()`,
+          awaitPromise: true,
+          returnByValue: true,
+        });
+        if (res.exceptionDetails) {
+          throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
+        }
+        return res.result?.value;
+      };
+      const realClick = async (target, clickOpts = {}) => {
+        let x;
+        let y;
+        if (typeof target === 'string') {
+          const rect = await evalJs(`(() => {
+            const el = document.querySelector(${JSON.stringify(target)});
+            if (!el) return null;
+            if (${JSON.stringify(clickOpts.scrollIntoView !== false)}) {
+              el.scrollIntoView({ behavior: 'instant', block: 'center' });
+            }
+            const r = el.getBoundingClientRect();
+            return { x: r.left, y: r.top, w: r.width, h: r.height };
+          })()`);
+          if (!rect || rect.w <= 0 || rect.h <= 0) {
+            throw new Error(`realClick target not visible or missing: ${target}`);
+          }
+          x = Math.round(rect.x + rect.w * (clickOpts.offsetXRatio ?? 0.5));
+          y = Math.round(rect.y + rect.h * (clickOpts.offsetYRatio ?? 0.5));
+        } else {
+          x = Math.round(target.x);
+          y = Math.round(target.y);
+        }
+        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+        await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+        return { x, y };
+      };
+      const realKey = async (key, code = key) => {
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code });
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code });
+      };
+      const screenshot = async (relPath) => {
+        const outPath = path.resolve(ROOT, relPath);
+        fs.mkdirSync(path.dirname(outPath), { recursive: true });
+        const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(outPath, Buffer.from(shot.data, 'base64'));
+        return outPath;
+      };
+
+      try {
+        const mod = await import(`${pathToFileURL(absE2e).href}?t=${Date.now()}`);
+        const runner = mod.run || mod.default;
+        if (typeof runner !== 'function') {
+          throw new Error(`E2E script must export default or named async function run(ctx): ${opts.e2eScript}`);
+        }
+        const out = await runner({
+          cdp,
+          url: targetUrl,
+          extensionId: extId,
+          version: manifest.version,
+          artifactSha256,
+          evalJs,
+          realClick,
+          realKey,
+          screenshot,
+          sleep,
+        });
+        e2eResult = out === undefined ? { ok: true } : out;
+      } catch (err) {
+        e2eResult = { ok: false, error: err?.stack || err?.message || String(err) };
       }
     }
 
@@ -381,6 +462,9 @@ export async function runLiveVerify(opts = {}) {
     if (evalResult && evalResult.ok === false) {
       failures.push(`Lifecycle eval script failed: ${evalResult.error || JSON.stringify(evalResult)}`);
     }
+    if (e2eResult && e2eResult.ok === false) {
+      failures.push(`E2E script failed: ${e2eResult.error || JSON.stringify(e2eResult)}`);
+    }
 
     return {
       status: failures.length === 0 ? 'PASS' : 'FAIL',
@@ -398,6 +482,7 @@ export async function runLiveVerify(opts = {}) {
       screenshotPath,
       ...(inspected !== null ? { inspected } : {}),
       ...(evalResult !== null ? { evalResult } : {}),
+      ...(e2eResult !== null ? { e2eResult } : {}),
       failures,
     };
   } finally {

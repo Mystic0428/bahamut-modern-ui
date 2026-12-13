@@ -19,6 +19,7 @@ function parseArgs(argv) {
     clsMax: 0.01,
     waitMs: 1500,
     evalScript: null,
+    e2eScript: null,
     screenshot: null,
     headed: false,
   };
@@ -29,6 +30,7 @@ function parseArgs(argv) {
     else if (a === '--cls-max') args.clsMax = Number(argv[++i]);
     else if (a === '--wait-ms') args.waitMs = Number(argv[++i]);
     else if (a === '--eval-script') args.evalScript = argv[++i];
+    else if (a === '--e2e-script') args.e2eScript = argv[++i];
     else if (a === '--screenshot') args.screenshot = argv[++i];
     else if (a === '--headed') args.headed = true;
   }
@@ -80,6 +82,7 @@ async function main() {
     clsMax: args.clsMax,
     waitMs: args.waitMs,
     evalScript: args.evalScript,
+    e2eScript: args.e2eScript,
     screenshot: args.screenshot,
     headed: args.headed,
   });
