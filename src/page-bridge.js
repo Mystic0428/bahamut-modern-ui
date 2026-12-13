@@ -634,12 +634,109 @@
     };
   }
 
+  function openNativePhotoSwipe(src) {
+    if (!src || typeof src !== 'string') return;
+    const pswpEl = document.querySelector('.pswp');
+    if (pswpEl && typeof window.PhotoSwipe === 'function' && typeof window.PhotoSwipeUI_Default === 'function') {
+      const items = [{ src, w: 0, h: 0 }];
+      const options = {
+        index: 0,
+        captionEl: false,
+        bgOpacity: 0.85,
+        showHideOpacity: true,
+        history: false,
+        errorMsg: '<div class="pswp__error-msg">圖片無法載入</div>',
+        shareEl: false
+      };
+      const gallery = new window.PhotoSwipe(pswpEl, window.PhotoSwipeUI_Default, items, options);
+      gallery.listen('gettingData', function (_index, item) {
+        if (item.onLoading === undefined && (item.w < 1 || item.h < 1)) {
+          item.onLoading = true;
+          const img = new Image();
+          img.onload = function () {
+            item.w = this.width;
+            item.h = this.height;
+            gallery.invalidateCurrItems();
+            gallery.updateSize(true);
+          };
+          img.onerror = function () {
+            item.w = 1;
+            item.h = 1;
+            gallery.invalidateCurrItems();
+            gallery.updateSize(true);
+          };
+          img.src = item.src;
+        }
+      });
+      gallery.init();
+      return;
+    }
+    window.open(src, '_blank', 'noopener,noreferrer');
+  }
+
+  const blockedBackInSession = new Set();
+  let blkDialogHideTimer = null;
+
+  function ensureBlkDialogHideStyle() {
+    let style = document.getElementById('bb-blk-hide-dialog-style');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'bb-blk-hide-dialog-style';
+      style.textContent = 'dialog.dialogify { display: none !important; }';
+      document.head.appendChild(style);
+    }
+    return style;
+  }
+
+  function closeOpenDialogifyDialogs() {
+    document.querySelectorAll('dialog.dialogify[open]').forEach((dialog) => {
+      try { dialog.close(); } catch (_) {}
+      try { dialog.remove(); } catch (_) {}
+    });
+  }
+
+  function handleBlacklistBlockBack(detail) {
+    const currentUid = typeof detail?.currentUid === 'string' ? detail.currentUid.trim() : '';
+    const targetUid = typeof detail?.targetUid === 'string' ? detail.targetUid.trim() : '';
+    if (!currentUid || !targetUid) return;
+
+    const targetKey = targetUid.toLowerCase();
+    if (currentUid.toLowerCase() === targetKey) return;
+    if (blockedBackInSession.has(targetKey)) return;
+    if (typeof window.GamerCard?.friendAdd !== 'function') return;
+
+    blockedBackInSession.add(targetKey);
+    ensureBlkDialogHideStyle();
+
+    try {
+      window.GamerCard.friendAdd(currentUid, targetUid, 2);
+    } catch (_) {
+      blockedBackInSession.delete(targetKey);
+    }
+
+    // Single resettable timer prevents rapid back-to-back calls from racing on style removal
+    if (blkDialogHideTimer) {
+      clearTimeout(blkDialogHideTimer);
+    }
+    blkDialogHideTimer = setTimeout(() => {
+      blkDialogHideTimer = null;
+      closeOpenDialogifyDialogs();
+      document.getElementById('bb-blk-hide-dialog-style')?.remove();
+    }, 1500);
+  }
+
   function initPageBridge() {
     installNoReloadPost();
     bindMainPageCommentSorts();
   }
 
   window.addEventListener('bb:bind-comment-sort', bindMainPageCommentSorts);
+  window.addEventListener('bb:open-photoswipe', (event) => {
+    openNativePhotoSwipe(event?.detail?.src);
+  });
+  window.addEventListener('bb:blk-block-back', (event) => {
+    handleBlacklistBlockBack(event?.detail);
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initPageBridge, { once: true });

@@ -1,0 +1,57 @@
+/* Bahamut Blacklist Detector - Integrated into Better Baha */
+
+.bb-blk-hidden {
+  display: none !important;
+}
+
+.bb-blk-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  border-radius: 999px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  vertical-align: middle;
+  white-space: nowrap;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* Inside Better Baha floor header flex row (.bb-x-author-line already has gap: 6px) */
+.bb-x-author-line > .bb-blk-badge {
+  margin-left: 0;
+}
+
+/* Inside comment items or fallback native author header */
+.c-reply__item .bb-blk-badge,
+.c-post__header__author .bb-blk-badge {
+  margin-left: 6px;
+  margin-right: 4px;
+}
+
+/* Dark theme (follows Bahamut native html[data-theme="dark"]) */
+html[data-theme="dark"] .bb-blk-badge {
+  background: rgba(185, 28, 28, 0.22);
+  border-color: rgba(248, 113, 113, 0.38);
+  color: #fca5a5;
+}
+
+/* High-contrast badge on special post banners (feature / manager / expert / donate) */
+.bb-x-special-banner .bb-blk-badge {
+  background: rgba(254, 242, 242, 0.95);
+  border-color: rgba(220, 38, 38, 0.42);
+  color: #b91c1c;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+html[data-theme="dark"] .bb-x-special-banner .bb-blk-badge {
+  background: rgba(69, 20, 24, 0.92);
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fecaca;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
