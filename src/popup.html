@@ -14,7 +14,7 @@
         <span class="bb-popup-dot" aria-hidden="true"></span>
         <span class="bb-popup-title">巴哈姆特現代介面重構</span>
       </div>
-      <span class="bb-popup-version" id="versionPill">v0.8.3</span>
+      <span class="bb-popup-version" id="versionPill">v0.9.0</span>
     </header>
 
     <!-- Card Canvas (matches .bb-x-card layout) -->
@@ -76,6 +76,93 @@
         </label>
       </section>
 
+      <!-- Blacklist Detector Card -->
+      <section class="bb-card" id="blacklistSection">
+        <div class="bb-card-head">黑名單偵測</div>
+
+        <label class="bb-row" for="blkEnabledToggle">
+          <div class="bb-row-text">
+            <div class="bb-row-title">偵測誰黑名單我</div>
+            <div class="bb-row-desc">自動檢查文章樓主與留言者是否將你加入黑名單</div>
+          </div>
+          <span class="bb-switch">
+            <input type="checkbox" id="blkEnabledToggle" />
+            <span class="bb-switch-track"></span>
+          </span>
+        </label>
+
+        <div class="bb-blk-warn" id="blkLoginWarning" hidden>
+          目前尚未登入巴哈姆特，黑名單偵測不會執行，也不會發送請求。
+        </div>
+
+        <div class="bb-blk-sub" id="blkSubSettings" hidden>
+          <label class="bb-row bb-row-compact" for="blkHideToggle">
+            <div class="bb-row-text">
+              <div class="bb-row-title">隱藏對方的文章與留言</div>
+              <div class="bb-row-desc">關閉時即時還原顯示並保留黑單標籤</div>
+            </div>
+            <span class="bb-switch">
+              <input type="checkbox" id="blkHideToggle" checked />
+              <span class="bb-switch-track"></span>
+            </span>
+          </label>
+
+          <label class="bb-row bb-row-compact" for="blkAutoBlockToggle">
+            <div class="bb-row-text">
+              <div class="bb-row-title">自動反向黑單</div>
+              <div class="bb-row-desc">偵測到對方黑單你時自動將其加入黑名單</div>
+            </div>
+            <span class="bb-switch">
+              <input type="checkbox" id="blkAutoBlockToggle" checked />
+              <span class="bb-switch-track"></span>
+            </span>
+          </label>
+
+          <div class="bb-row bb-row-select">
+            <label class="bb-row-text" for="blkCacheHoursSelect">
+              <div class="bb-row-title">快取時間</div>
+            </label>
+            <select class="bb-select" id="blkCacheHoursSelect">
+              <option value="12">12 小時</option>
+              <option value="24" selected>1 天（建議）</option>
+              <option value="72">3 天</option>
+              <option value="168">7 天</option>
+            </select>
+          </div>
+
+          <div class="bb-row bb-row-select">
+            <label class="bb-row-text" for="blkIntervalSelect">
+              <div class="bb-row-title">請求間隔</div>
+            </label>
+            <select class="bb-select" id="blkIntervalSelect">
+              <option value="1500" selected>1.5 秒（建議）</option>
+              <option value="2000">2 秒</option>
+              <option value="3000">3 秒</option>
+              <option value="5000">5 秒</option>
+            </select>
+          </div>
+
+          <label class="bb-row bb-row-compact" for="blkDebugToggle">
+            <div class="bb-row-text">
+              <div class="bb-row-title">Console 除錯訊息</div>
+              <div class="bb-row-desc">於開發者工具輸出偵測流程紀錄</div>
+            </div>
+            <span class="bb-switch">
+              <input type="checkbox" id="blkDebugToggle" />
+              <span class="bb-switch-track"></span>
+            </span>
+          </label>
+
+          <div class="bb-blk-cache-bar">
+            <div class="bb-blk-cache-meta">
+              <span class="bb-blk-cache-count" id="blkCacheCount">已快取 0 人（偵測到 0 人）</span>
+              <span class="bb-blk-cache-status" id="blkCacheStatus" aria-live="polite"></span>
+            </div>
+            <button type="button" class="bb-btn-secondary" id="blkClearCacheBtn">清除偵測快取</button>
+          </div>
+        </div>
+      </section>
+
       <!-- Beta Disclaimer Card -->
       <div class="bb-notice-card">
         <div class="bb-notice-title">測試開發階段提醒</div>
@@ -101,6 +188,7 @@
       </a>
     </footer>
   </div>
+  <script src="blacklist-core.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
