@@ -296,6 +296,25 @@
       h1.className = 'bb-x-thread-h1';
       h1.textContent = titleEl.textContent.trim();
       titleBar.appendChild(h1);
+
+      const thumbUrl = getThreadThumbnailUrl();
+      if (thumbUrl) {
+        const thumbBtn = document.createElement('button');
+        thumbBtn.type = 'button';
+        thumbBtn.className = 'bb-x-thread-thumb-btn';
+        thumbBtn.title = '查看文章列表縮圖';
+        thumbBtn.setAttribute('aria-label', '查看文章列表縮圖');
+        thumbBtn.innerHTML = `
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>
+          </svg>
+          <span>縮圖</span>
+        `;
+        thumbBtn.addEventListener('click', () => {
+          window.dispatchEvent(new CustomEvent('bb:open-photoswipe', { detail: { src: thumbUrl } }));
+        });
+        titleBar.appendChild(thumbBtn);
+      }
     }
 
     if (isSpecialPost) {
@@ -328,6 +347,26 @@
         postFooter.insertBefore(info.commentsHeader, postFooter.firstChild);
       }
     }
+  }
+
+  let cachedThreadThumbUrl = null;
+  function getThreadThumbnailUrl() {
+    if (cachedThreadThumbUrl !== null) return cachedThreadThumbUrl;
+    const raw = (
+      document.querySelector('meta[name="thumbnail"]')?.getAttribute('content') ||
+      document.querySelector('meta[property="og:image"]')?.getAttribute('content') ||
+      ''
+    ).trim();
+    if (!raw || !/^https?:\/\//i.test(raw)) {
+      cachedThreadThumbUrl = '';
+      return '';
+    }
+    if (/i2\.bahamut\.com\.tw\/bahaLOGO/i.test(raw) || /\/FORUM\/thread_thumbnail\//i.test(raw)) {
+      cachedThreadThumbUrl = '';
+      return '';
+    }
+    cachedThreadThumbUrl = raw;
+    return raw;
   }
 
   function initTwitterCardsOnPage() {
