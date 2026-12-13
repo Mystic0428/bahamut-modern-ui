@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Bahamut Modern UI - 巴哈姆特現代介面重構 (by ude yubi)",
-  "version": "0.8.2",
+  "version": "0.8.1",
   "author": "ude yubi",
   "description": "巴哈姆特哈啦區現代化前端重構：卡片式樓層排版、特殊文章橫幅（精華／板務／達人／金選）、雙向無限滾動換頁、無刷新快速回覆彈窗、單樓通知快速預覽、專屬擴充控制面板（by ude yubi）。",
   "permissions": [

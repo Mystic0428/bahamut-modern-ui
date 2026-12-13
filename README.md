@@ -56,6 +56,12 @@
 
 ---
 
+## 更新紀錄
+
+完整版本變更請參閱 [CHANGELOG.md](CHANGELOG.md)。
+
+---
+
 ## 開發者
 
 - **ude yubi** — [GitHub (@udeyubi)](https://github.com/udeyubi)
