@@ -682,6 +682,7 @@ html {
   content: "";
   position: absolute;
   inset: 0;
+  border-radius: 11px;
   z-index: 2;
   pointer-events: none;
   --bb-sk-c: #e7e9ec;
@@ -741,7 +742,7 @@ html[data-theme="dark"] .main-container__center section.c-section[id^="post_"]:n
   border-radius: 12px !important;
   background: #ffffff !important;
   border: 1px solid rgba(0, 0, 0, 0.09) !important;
-  overflow: hidden !important;
+  overflow: visible !important;
 }
 
 html[data-theme="dark"] .main-container__center section.c-section[id^="post_"] > .c-section__main.c-post {
@@ -1072,6 +1073,7 @@ html[data-theme="dark"] .bb-x-card-body-wrap .c-post__body__buttonbar {
   margin: 0 !important;
   padding: 0 !important;
   border-top: 1px solid rgba(0, 0, 0, 0.07) !important;
+  border-radius: 0 0 11px 11px !important;
   background: #fafafa !important;
 }
 
@@ -1754,6 +1756,14 @@ html[data-theme="dark"] .bb-x-floor {
 html[data-theme="dark"] a.bb-x-floor:hover {
   background: rgba(50, 184, 198, 0.2) !important;
   text-decoration: none !important;
+}
+
+.bb-x-card > .c-section__main.c-post > .bb-x-card-body-wrap:first-child .bb-x-floor {
+  border-radius: 11px 0 10px 0;
+}
+
+.bb-x-card > .c-section__main.c-post > .bb-x-special-banner {
+  border-radius: 11px 11px 0 0;
 }
 
 /* =========================================================
