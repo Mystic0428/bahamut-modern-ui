@@ -2541,10 +2541,64 @@
     } catch (_) {}
   }
 
+  function initLatestFloorButton() {
+    const jumpFloor = document.querySelector('.baha_quicktool .quicktool.jumpfloor');
+    if (!jumpFloor) return;
+
+    const latestBtn =
+      jumpFloor.querySelector('button[data-gtm_type_name="到最新"]') ||
+      Array.from(jumpFloor.querySelectorAll('button')).find((btn) => btn.textContent?.trim() === '最新');
+    if (!latestBtn || latestBtn.dataset.bbLatestInit === '1') return;
+
+    const PRESERVED_PARAMS = ['bsn', 'snA', 'subbsn', 's_author', 's_sort', 's_key', 's_type', 'gp', 'media'];
+
+    function buildLatestUrl() {
+      const current = new URLSearchParams(location.search);
+      const params = new URLSearchParams();
+      for (const key of PRESERVED_PARAMS) {
+        const val = current.get(key);
+        if (val) params.set(key, val);
+      }
+      if (!params.get('bsn')) {
+        const bsn = document.querySelector('form[name="frm"] input[name="bsn"]')?.value || '';
+        if (bsn) params.set('bsn', bsn);
+      }
+      if (!params.get('snA')) {
+        const snA = document.querySelector('form[name="frm"] input[name="snA"]')?.value || '';
+        if (snA) params.set('snA', snA);
+      }
+      if (!params.get('bsn') || !params.get('snA')) return '';
+      params.set('last', '1');
+      return `https://forum.gamer.com.tw/C.php?${params.toString()}`;
+    }
+
+    const initialUrl = buildLatestUrl();
+    if (!initialUrl) return;
+
+    latestBtn.dataset.bbLatestInit = '1';
+    latestBtn.dataset.bbLatestUrl = initialUrl;
+    latestBtn.removeAttribute('onclick');
+
+    latestBtn.addEventListener(
+      'click',
+      (e) => {
+        const url = buildLatestUrl();
+        if (!url) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        latestBtn.dataset.bbLatestUrl = url;
+        window.location.assign(url);
+      },
+      true
+    );
+  }
+
   function init() {
     initStickyHeaderSwap();
     initTwitterCardsOnPage();
     initQuickReplyModal();
+    initLatestFloorButton();
     initAutoPager();
     initNoticePreviewDialog();
     const handledHash = fixInitialAnchorOffset();
