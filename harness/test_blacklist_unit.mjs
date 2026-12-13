@@ -137,11 +137,11 @@ await test('uidFromHref extracts user ID and ignores profile/invalid URLs', () =
   assert.equal(core.uidFromHref('https://user.gamer.com.tw/login.php'), null);
 });
 
-await test('formatBadgeText and formatBadgeTitle match v1.0.8 format', () => {
+await test('formatBadgeText and formatBadgeTitle format concise label and detailed tooltip', () => {
   const fMs = new Date(2026, 9, 2, 23, 28, 0).getTime();
   const tMs = new Date(2026, 9, 4, 8, 5, 0).getTime();
   const entry = { s: 'blocked', f: fMs, t: tMs };
-  assert.equal(core.formatBadgeText(entry), '已偵測到將你黑單 · 2026/10/02 23:28');
+  assert.equal(core.formatBadgeText(entry), '偵測到黑單');
   assert.equal(
     core.formatBadgeTitle(entry),
     '此使用者已將你加入黑名單\n首次偵測：2026/10/02 23:28\n最後確認：2026/10/04 08:05'

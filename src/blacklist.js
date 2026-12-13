@@ -85,38 +85,59 @@
     return uidFromHref(userLink.href || userLink.getAttribute('href') || '');
   }
 
+  const BAN_ICON_SVG =
+    '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="8" cy="8" r="6"></circle>' +
+    '<line x1="3.75" y1="3.75" x2="12.25" y2="12.25"></line>' +
+    '</svg>';
+
   function removeFloorBadge(section) {
     if (!section) return;
-    section.querySelectorAll('.bb-x-header .bb-blk-badge, .c-post__header__author .bb-blk-badge').forEach((el) => {
-      el.remove();
-    });
+    section
+      .querySelectorAll('.bb-x-header .bb-blk-badge, .c-post__header__author .bb-blk-badge')
+      .forEach((el) => {
+        el.remove();
+      });
   }
 
   function ensureFloorBadge(section, entry) {
     if (!section || !entry) return;
     const text = formatBadgeText(entry);
-    const title = formatBadgeTitle(entry);
+    const tooltip = formatBadgeTitle(entry);
 
-    const authorLine = section.querySelector('.bb-x-header .bb-x-author-line');
-    if (authorLine) {
+    const xHeader = section.querySelector('.bb-x-header');
+    if (xHeader) {
       // Remove any fallback badge in hidden native header if present
       section.querySelectorAll('.c-post__header__author .bb-blk-badge').forEach((el) => el.remove());
 
-      let badge = authorLine.querySelector(':scope > .bb-blk-badge');
-      if (!badge) {
-        badge = document.createElement('span');
-        badge.className = 'bb-blk-badge';
-        const anchor =
-          authorLine.querySelector(':scope > .bb-x-handle') ||
-          authorLine.querySelector(':scope > .bb-x-name');
-        if (anchor) {
-          anchor.insertAdjacentElement('afterend', badge);
-        } else {
-          authorLine.appendChild(badge);
-        }
+      // 1) Top-right corner badge (mirrors .bb-x-floor at top-left)
+      let cornerBadge = xHeader.querySelector(':scope > .bb-blk-corner');
+      if (!cornerBadge) {
+        cornerBadge = document.createElement('span');
+        cornerBadge.className = 'bb-blk-badge bb-blk-corner';
+        cornerBadge.setAttribute('role', 'status');
+        cornerBadge.innerHTML = `${BAN_ICON_SVG}<span class="bb-blk-label"></span>`;
+        xHeader.appendChild(cornerBadge);
       }
-      badge.textContent = text;
-      badge.title = title;
+      const labelEl = cornerBadge.querySelector('.bb-blk-label');
+      if (labelEl) labelEl.textContent = text;
+      cornerBadge.dataset.bbBlkTooltip = tooltip;
+      cornerBadge.setAttribute('aria-label', tooltip);
+
+      // 2) Matching icon badge on the floor author's avatar
+      const avatarWrap = xHeader.querySelector('.bb-x-avatar-wrap');
+      if (avatarWrap) {
+        let avatarBadge = avatarWrap.querySelector(':scope > .bb-blk-avatar-badge');
+        if (!avatarBadge) {
+          avatarBadge = document.createElement('span');
+          avatarBadge.className = 'bb-blk-badge bb-blk-avatar-badge';
+          avatarBadge.setAttribute('role', 'status');
+          avatarBadge.innerHTML = BAN_ICON_SVG;
+          avatarWrap.appendChild(avatarBadge);
+        }
+        avatarBadge.dataset.bbBlkTooltip = tooltip;
+        avatarBadge.setAttribute('aria-label', tooltip);
+      }
       return;
     }
 
@@ -126,34 +147,60 @@
     let badge = useridLink.parentElement.querySelector(':scope > .bb-blk-badge');
     if (!badge) {
       badge = document.createElement('span');
-      badge.className = 'bb-blk-badge';
+      badge.className = 'bb-blk-badge bb-blk-inline-fallback';
+      badge.innerHTML = `${BAN_ICON_SVG}<span class="bb-blk-label"></span>`;
       useridLink.insertAdjacentElement('afterend', badge);
     }
-    badge.textContent = text;
-    badge.title = title;
+    const labelEl = badge.querySelector('.bb-blk-label');
+    if (labelEl) labelEl.textContent = text;
+    badge.dataset.bbBlkTooltip = tooltip;
+    badge.setAttribute('aria-label', tooltip);
   }
 
   function removeReplyBadge(replyItem) {
     if (!replyItem) return;
     replyItem.querySelectorAll('.bb-blk-badge').forEach((el) => el.remove());
+    replyItem.querySelectorAll('.bb-blk-reply-wrap').forEach((el) => {
+      el.classList.remove('bb-blk-reply-wrap');
+    });
   }
 
   function ensureReplyBadge(replyItem, entry) {
     if (!replyItem || !entry) return;
+    const tooltip = formatBadgeTitle(entry);
+    const replyAvatar = replyItem.querySelector('a.reply-avatar');
+
+    if (replyAvatar && replyAvatar.parentElement) {
+      const wrap = replyAvatar.parentElement;
+      wrap.classList.add('bb-blk-reply-wrap');
+
+      let badge = wrap.querySelector(':scope > .bb-blk-avatar-badge');
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'bb-blk-badge bb-blk-avatar-badge';
+        badge.setAttribute('role', 'status');
+        badge.innerHTML = BAN_ICON_SVG;
+        replyAvatar.insertAdjacentElement('afterend', badge);
+      }
+      badge.dataset.bbBlkTooltip = tooltip;
+      badge.setAttribute('aria-label', tooltip);
+      return;
+    }
+
+    // Fallback if reply avatar is absent
     const userLink = replyItem.querySelector('a.reply-content__user');
     if (!userLink || !userLink.parentElement) return;
-
-    const text = formatBadgeText(entry);
-    const title = formatBadgeTitle(entry);
-
     let badge = userLink.parentElement.querySelector(':scope > .bb-blk-badge');
     if (!badge) {
       badge = document.createElement('span');
-      badge.className = 'bb-blk-badge';
+      badge.className = 'bb-blk-badge bb-blk-inline-fallback';
+      badge.innerHTML = `${BAN_ICON_SVG}<span class="bb-blk-label"></span>`;
       userLink.insertAdjacentElement('afterend', badge);
     }
-    badge.textContent = text;
-    badge.title = title;
+    const labelEl = badge.querySelector('.bb-blk-label');
+    if (labelEl) labelEl.textContent = formatBadgeText(entry);
+    badge.dataset.bbBlkTooltip = tooltip;
+    badge.setAttribute('aria-label', tooltip);
   }
 
   function applyEntryToFloor(section, entry) {
@@ -188,6 +235,7 @@
 
     if (!settings.enabled) {
       root.querySelectorAll('.bb-blk-badge').forEach((el) => el.remove());
+      root.querySelectorAll('.bb-blk-reply-wrap').forEach((el) => el.classList.remove('bb-blk-reply-wrap'));
       root.querySelectorAll('.bb-blk-hidden').forEach((el) => el.classList.remove('bb-blk-hidden'));
       return;
     }

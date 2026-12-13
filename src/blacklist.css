@@ -4,10 +4,138 @@
   display: none !important;
 }
 
-.bb-blk-badge {
+/* =========================================================
+ * 1. Floor Top-Right Corner Badge (mirrors .bb-x-floor)
+ * ========================================================= */
+.bb-blk-corner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 0 0 0 10px;
+  border-left: 1px solid rgba(220, 38, 38, 0.16);
+  border-bottom: 1px solid rgba(220, 38, 38, 0.16);
+  background: rgba(220, 38, 38, 0.09);
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: help;
+  user-select: none;
+  transition: background-color 0.15s ease;
+}
+
+.bb-blk-corner:hover {
+  background: rgba(220, 38, 38, 0.16);
+}
+
+.bb-blk-corner svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.bb-x-card > .c-section__main.c-post > .bb-x-card-body-wrap:first-child .bb-blk-corner,
+.bb-x-special-banner .bb-blk-corner {
+  border-radius: 0 11px 0 10px;
+}
+
+html[data-theme="dark"] .bb-blk-corner {
+  background: rgba(239, 68, 68, 0.16);
+  border-left-color: rgba(248, 113, 113, 0.25);
+  border-bottom-color: rgba(248, 113, 113, 0.25);
+  color: #f87171;
+}
+
+html[data-theme="dark"] .bb-blk-corner:hover {
+  background: rgba(239, 68, 68, 0.25);
+}
+
+/* High-contrast frosted corner badge on special banners */
+.bb-x-special-banner .bb-blk-corner {
+  background: rgba(254, 242, 242, 0.88);
+  border-left-color: rgba(220, 38, 38, 0.28);
+  border-bottom-color: rgba(220, 38, 38, 0.28);
+  backdrop-filter: blur(6px);
+}
+
+html[data-theme="dark"] .bb-x-special-banner .bb-blk-corner {
+  background: rgba(69, 20, 24, 0.88);
+  border-left-color: rgba(248, 113, 113, 0.36);
+  border-bottom-color: rgba(248, 113, 113, 0.36);
+  color: #fca5a5;
+  backdrop-filter: blur(6px);
+}
+
+/* =========================================================
+ * 2. Avatar Icon Badge (floor avatar & comment avatar)
+ * ========================================================= */
+.bb-blk-reply-wrap {
+  position: relative !important;
+}
+
+.bb-blk-avatar-badge {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #dc2626;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  cursor: help;
+  user-select: none;
+  box-sizing: border-box;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.bb-blk-avatar-badge:hover {
+  transform: scale(1.1);
+  background: #b91c1c;
+}
+
+.bb-blk-avatar-badge svg {
+  width: 11px;
+  height: 11px;
+  display: block;
+}
+
+/* Floor hero avatar (.bb-x-avatar-wrap has .bb-x-level at bottom-right, so place at top-right) */
+.bb-x-avatar-wrap > .bb-blk-avatar-badge {
+  top: -2px;
+  right: -2px;
+}
+
+/* Comment avatar (42x42 at top-left of .bb-blk-reply-wrap -> place at bottom-right) */
+.bb-blk-reply-wrap > .bb-blk-avatar-badge {
+  top: 25px;
+  left: 25px;
+}
+
+html[data-theme="dark"] .bb-blk-avatar-badge {
+  border-color: #232325;
+  background: #ef4444;
+}
+
+html[data-theme="dark"] .bb-blk-avatar-badge:hover {
+  background: #dc2626;
+}
+
+/* Fallback inline badge (only if native non-card layout without .bb-x-header) */
+.bb-blk-inline-fallback {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  margin-left: 6px;
   padding: 2px 8px;
   border: 1px solid rgba(220, 38, 38, 0.28);
   border-radius: 999px;
@@ -18,40 +146,62 @@
   line-height: 1.35;
   vertical-align: middle;
   white-space: nowrap;
-  flex-shrink: 0;
-  user-select: none;
+  cursor: help;
 }
 
-/* Inside Better Baha floor header flex row (.bb-x-author-line already has gap: 6px) */
-.bb-x-author-line > .bb-blk-badge {
-  margin-left: 0;
+.bb-blk-inline-fallback svg {
+  width: 12px;
+  height: 12px;
 }
 
-/* Inside comment items or fallback native author header */
-.c-reply__item .bb-blk-badge,
-.c-post__header__author .bb-blk-badge {
-  margin-left: 6px;
-  margin-right: 4px;
-}
-
-/* Dark theme (follows Bahamut native html[data-theme="dark"]) */
-html[data-theme="dark"] .bb-blk-badge {
+html[data-theme="dark"] .bb-blk-inline-fallback {
   background: rgba(185, 28, 28, 0.22);
   border-color: rgba(248, 113, 113, 0.38);
   color: #fca5a5;
 }
 
-/* High-contrast badge on special post banners (feature / manager / expert / donate) */
-.bb-x-special-banner .bb-blk-badge {
-  background: rgba(254, 242, 242, 0.95);
-  border-color: rgba(220, 38, 38, 0.42);
-  color: #b91c1c;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+/* =========================================================
+ * 3. Instant Sleek Hover Tooltip (for corner & avatar badges)
+ * ========================================================= */
+.bb-blk-badge[data-bb-blk-tooltip]::after {
+  content: attr(data-bb-blk-tooltip);
+  position: absolute;
+  z-index: 9999;
+  top: calc(100% + 6px);
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(24, 24, 27, 0.94);
+  color: #f4f4f5;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: pre;
+  text-align: left;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-2px);
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
 }
 
-html[data-theme="dark"] .bb-x-special-banner .bb-blk-badge {
-  background: rgba(69, 20, 24, 0.92);
-  border-color: rgba(248, 113, 113, 0.5);
-  color: #fecaca;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+.bb-blk-corner[data-bb-blk-tooltip]::after {
+  right: 0;
+}
+
+.bb-blk-avatar-badge[data-bb-blk-tooltip]::after,
+.bb-blk-inline-fallback[data-bb-blk-tooltip]::after {
+  left: 0;
+}
+
+.bb-blk-badge[data-bb-blk-tooltip]:hover::after,
+.bb-blk-badge[data-bb-blk-tooltip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+html[data-theme="dark"] .bb-blk-badge[data-bb-blk-tooltip]::after {
+  background: rgba(18, 18, 20, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }

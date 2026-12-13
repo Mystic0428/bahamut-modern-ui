@@ -263,35 +263,42 @@ export async function run(ctx) {
     const floorEl = document.getElementById(${JSON.stringify(pageActors.floorInfo.sectionId)});
     const replyEl = document.getElementById(${JSON.stringify(pageActors.replyInfo.replyId)});
     const replyParentFloor = document.getElementById(${JSON.stringify(pageActors.replyInfo.parentSectionId)});
-    const floorBadges = floorEl ? floorEl.querySelectorAll('.bb-x-header .bb-x-author-line > .bb-blk-badge') : [];
-    const replyBadges = replyEl ? replyEl.querySelectorAll('.bb-blk-badge') : [];
+    const floorCornerBadges = floorEl ? floorEl.querySelectorAll('.bb-x-header > .bb-blk-corner') : [];
+    const floorAvatarBadges = floorEl ? floorEl.querySelectorAll('.bb-x-avatar-wrap > .bb-blk-avatar-badge') : [];
+    const replyAvatarBadges = replyEl ? replyEl.querySelectorAll('.bb-blk-avatar-badge') : [];
     const parentFloorOwnBadges =
       replyParentFloor && replyParentFloor.id !== floorEl?.id
         ? replyParentFloor.querySelectorAll('.bb-x-header .bb-blk-badge')
         : [];
     return {
-      floorBadgeCount: floorBadges.length,
-      floorBadgeText: floorBadges[0]?.textContent || '',
-      floorBadgeTitle: floorBadges[0]?.title || '',
+      floorCornerCount: floorCornerBadges.length,
+      floorAvatarCount: floorAvatarBadges.length,
+      floorBadgeText: floorCornerBadges[0]?.textContent?.trim() || '',
+      floorBadgeTooltip: floorCornerBadges[0]?.dataset?.bbBlkTooltip || '',
       floorHidden: floorEl?.classList.contains('bb-blk-hidden') ?? null,
-      replyBadgeCount: replyBadges.length,
-      replyBadgeText: replyBadges[0]?.textContent || '',
+      replyBadgeCount: replyAvatarBadges.length,
+      replyBadgeTooltip: replyAvatarBadges[0]?.dataset?.bbBlkTooltip || '',
       replyHidden: replyEl?.classList.contains('bb-blk-hidden') ?? null,
       parentFloorMisbadged: parentFloorOwnBadges.length
     };
   })()`);
 
-  assert(visibleBadgeCheck.floorBadgeCount === 1, 'Floor author has exactly 1 badge inside .bb-x-author-line');
+  assert(visibleBadgeCheck.floorCornerCount === 1, 'Floor author has exactly 1 top-right corner badge');
+  assert(visibleBadgeCheck.floorAvatarCount === 1, 'Floor author avatar has exactly 1 icon badge');
   assert(
-    visibleBadgeCheck.floorBadgeText.startsWith('已偵測到將你黑單 · '),
-    `Floor badge text formatted properly (${visibleBadgeCheck.floorBadgeText})`
+    visibleBadgeCheck.floorBadgeText === '偵測到黑單',
+    `Floor corner badge text formatted properly (${visibleBadgeCheck.floorBadgeText})`
   );
   assert(
-    visibleBadgeCheck.floorBadgeTitle.includes('首次偵測：') && visibleBadgeCheck.floorBadgeTitle.includes('最後確認：'),
+    visibleBadgeCheck.floorBadgeTooltip.includes('首次偵測：') && visibleBadgeCheck.floorBadgeTooltip.includes('最後確認：'),
     'Floor badge tooltip contains first and last confirmed timestamps'
   );
   assert(visibleBadgeCheck.floorHidden === false, 'Floor is visible when hideBlockedContent=false');
-  assert(visibleBadgeCheck.replyBadgeCount === 1, 'Commenter has exactly 1 badge inside .c-reply__item');
+  assert(visibleBadgeCheck.replyBadgeCount === 1, 'Commenter avatar has exactly 1 icon badge');
+  assert(
+    visibleBadgeCheck.replyBadgeTooltip.includes('首次偵測：') && visibleBadgeCheck.replyBadgeTooltip.includes('最後確認：'),
+    'Commenter avatar badge tooltip contains first and last confirmed timestamps'
+  );
   assert(visibleBadgeCheck.replyHidden === false, 'Comment is visible when hideBlockedContent=false');
   assert(visibleBadgeCheck.parentFloorMisbadged === 0, 'Blocked commenter does NOT mis-badge parent floor author');
 
@@ -379,8 +386,8 @@ export async function run(ctx) {
     return {
       floorDisplay: floorEl ? getComputedStyle(floorEl).display : null,
       replyDisplay: replyEl ? getComputedStyle(replyEl).display : null,
-      floorBadgeStillThere: Boolean(floorEl?.querySelector('.bb-x-header .bb-blk-badge')),
-      replyBadgeStillThere: Boolean(replyEl?.querySelector('.bb-blk-badge'))
+      floorBadgeStillThere: Boolean(floorEl?.querySelector('.bb-x-header > .bb-blk-corner')),
+      replyBadgeStillThere: Boolean(replyEl?.querySelector('.bb-blk-avatar-badge'))
     };
   })()`);
   assert(restoredCheck.floorDisplay !== 'none' && restoredCheck.floorBadgeStillThere, 'Floor restored with badge intact');

@@ -166,8 +166,7 @@
   }
 
   function formatBadgeText(entry) {
-    const detectedAt = entry?.f || entry?.t || Date.now();
-    return `已偵測到將你黑單 · ${formatTime(detectedAt)}`;
+    return '偵測到黑單';
   }
 
   function formatBadgeTitle(entry) {
