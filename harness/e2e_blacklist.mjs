@@ -397,8 +397,14 @@ export async function run(ctx) {
       statusText: document.getElementById('blkCacheStatus')?.textContent
     };
   })()`);
-  assert(clearResult.countBefore === '快取紀錄：2 筆', `Cache count showed 2 before clear (${clearResult.countBefore})`);
-  assert(clearResult.countAfter === '快取紀錄：0 筆', `Cache count reset to 0 after clear (${clearResult.countAfter})`);
+  assert(
+    clearResult.countBefore === '已快取 2 人（偵測到 2 人）',
+    `Cache count showed 2 total / 2 blocked before clear (${clearResult.countBefore})`
+  );
+  assert(
+    clearResult.countAfter === '已快取 0 人（偵測到 0 人）',
+    `Cache count reset to 0 after clear (${clearResult.countAfter})`
+  );
   assert(clearResult.statusText === '已清除', `Inline clear feedback displayed (${clearResult.statusText})`);
 
   await sleep(200);

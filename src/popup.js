@@ -67,8 +67,10 @@ function saveBlacklistSettings(patch) {
 
 function renderCacheCount(cacheObj) {
   if (!blkCacheCount) return;
-  const count = cacheObj && typeof cacheObj === 'object' ? Object.keys(cacheObj).length : 0;
-  blkCacheCount.textContent = `快取紀錄：${count} 筆`;
+  const entries = cacheObj && typeof cacheObj === 'object' ? Object.values(cacheObj) : [];
+  const total = entries.length;
+  const blocked = entries.filter((entry) => entry?.s === 'blocked').length;
+  blkCacheCount.textContent = `已快取 ${total} 人（偵測到 ${blocked} 人）`;
 }
 
 function showInlineCacheStatus(message) {
