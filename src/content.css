@@ -796,6 +796,53 @@ html[data-theme="dark"] .bb-x-thread-h1 {
   color: #f4f4f5 !important;
 }
 
+.bb-x-thread-thumb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: rgba(0, 0, 0, 0.05);
+  color: #52525b;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.bb-x-thread-thumb-btn svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+  display: block;
+  flex-shrink: 0;
+}
+
+.bb-x-thread-thumb-btn:hover {
+  background: rgba(17, 126, 150, 0.12);
+  border-color: rgba(17, 126, 150, 0.35);
+  color: #117e96;
+}
+
+.bb-x-thread-thumb-btn:active {
+  transform: scale(0.96);
+}
+
+html[data-theme="dark"] .bb-x-thread-thumb-btn {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  color: #a1a1aa;
+}
+
+html[data-theme="dark"] .bb-x-thread-thumb-btn:hover {
+  background: rgba(50, 184, 198, 0.16);
+  border-color: rgba(50, 184, 198, 0.4);
+  color: #32b8c6;
+}
+
 .bb-x-card-body-wrap {
   position: relative;
   padding: 18px 20px 14px 20px;
