@@ -16,7 +16,23 @@ html[data-theme="dark"] .notice-popover.member-service {
   box-shadow: 0 14px 42px rgba(0, 0, 0, 0.62) !important;
 }
 
-/* Tab Header */
+/* Tab Header (hidden when split into dedicated 通知 / 訂閱 buttons) */
+.notice-popover[data-bb-mode] .notice-popover__row {
+  display: none !important;
+}
+
+.notice-popover .bb-notice-popover-heading {
+  padding: 14px 18px !important;
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08) !important;
+}
+
+html[data-theme="dark"] .notice-popover .bb-notice-popover-heading {
+  border-bottom-color: #353538 !important;
+}
+
 .notice-popover .notice-popover__row {
   height: 44px !important;
   display: flex !important;
@@ -356,27 +372,77 @@ html[data-theme="dark"] .chat-popover .btn__group {
 }
 
 /* =========================================================
- * Topbar Classic Boards Button & Dialog (Right of Chat)
+ * Topbar Space Reservation (Zero CLS before/during injection)
+ * & Native-Identical Boards + Subscribe Icon Buttons
  * ========================================================= */
-.bb-boards-nav-item .bb-boards-nav-icon {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 24px !important;
-  height: 24px !important;
-  background: none !important;
+ul.main-nav__row {
+  --bb-nav-slot: 52px;
+  --bb-reserve-boards: 0px;
+  --bb-reserve-sub: 0px;
 }
 
-.bb-boards-nav-item .bb-boards-nav-icon svg {
-  width: 20px !important;
-  height: 20px !important;
-  fill: #ffffff !important;
-  opacity: 0.92;
-  transition: opacity 0.15s ease, transform 0.15s ease;
+@media (max-width: 767px) {
+  ul.main-nav__row {
+    --bb-nav-slot: 44px;
+  }
 }
 
-.bb-boards-nav-item .bb-boards-nav-btn:hover .bb-boards-nav-icon svg {
-  opacity: 1;
+ul.main-nav__row:has(> .main-nav__item.bahamut-now):not(:has(> .bb-boards-nav-item)) {
+  --bb-reserve-boards: var(--bb-nav-slot);
+}
+
+ul.main-nav__row:has(> .main-nav__item.notification:not([style*="display:none"]):not([style*="display: none"])):not(:has(> .bb-subscribe-nav-item)) {
+  --bb-reserve-sub: var(--bb-nav-slot);
+}
+
+ul.main-nav__row:has(> .main-nav__item.bahamut-now) {
+  padding-left: calc(var(--bb-reserve-boards) + var(--bb-reserve-sub));
+}
+
+/* Subscription red dot moves from Notification bell to dedicated Subscribe button */
+.main-nav__item.notification .subscription-badge {
+  display: none !important;
+}
+
+.tool__icon.bb-boards-nav-icon,
+.tool__icon.bb-subscribe-nav-icon {
+  background-color: var(--secondary-text);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: 24px 24px;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  -webkit-mask-size: 24px 24px;
+}
+
+.tool__icon.bb-boards-nav-icon {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58s1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41s-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58s1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41s-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z'/%3E%3C/svg%3E");
+}
+
+.tool__icon.bb-subscribe-nav-icon {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='6.18' cy='17.82' r='2.18'/%3E%3Cpath d='M4 4.44v2.83c7.03 0 12.73 5.7 12.73 12.73h2.83c0-8.59-6.97-15.56-15.56-15.56zm0 5.66v2.83c3.9 0 7.07 3.17 7.07 7.07h2.83c0-5.47-4.43-9.9-9.9-9.9z'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='6.18' cy='17.82' r='2.18'/%3E%3Cpath d='M4 4.44v2.83c7.03 0 12.73 5.7 12.73 12.73h2.83c0-8.59-6.97-15.56-15.56-15.56zm0 5.66v2.83c3.9 0 7.07 3.17 7.07 7.07h2.83c0-5.47-4.43-9.9-9.9-9.9z'/%3E%3C/svg%3E");
+}
+
+.main-nav__btn:hover .tool__icon.bb-boards-nav-icon,
+.main-nav__btn:hover .tool__icon.bb-subscribe-nav-icon,
+.tool__icon.bb-boards-nav-icon.is-active,
+.tool__icon.bb-subscribe-nav-icon.is-active {
+  background-color: var(--secondary);
+}
+
+.global-container .main-nav-primary-color .tool__icon.bb-boards-nav-icon,
+.global-container .main-nav-primary-color .tool__icon.bb-subscribe-nav-icon {
+  background-image: none;
+  background-color: #f7f7f7;
+}
+
+.global-container .main-nav-primary-color .main-nav__btn:hover .tool__icon.bb-boards-nav-icon,
+.global-container .main-nav-primary-color .main-nav__btn:hover .tool__icon.bb-subscribe-nav-icon,
+.global-container .main-nav-primary-color .tool__icon.bb-boards-nav-icon.is-active,
+.global-container .main-nav-primary-color .tool__icon.bb-subscribe-nav-icon.is-active {
+  background-color: var(--purewhite);
 }
 
 .bb-boards-dialog-backdrop {

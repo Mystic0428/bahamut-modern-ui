@@ -13,7 +13,7 @@ const CONTENT_SCRIPTS = [
     id: 'bb-global-js',
     matches: ['https://*.gamer.com.tw/*'],
     js: ['src/global.js'],
-    runAt: 'document_end'
+    runAt: 'document_start'
   },
   {
     id: 'bb-content-css',
