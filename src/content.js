@@ -1174,7 +1174,7 @@
 
     function syncActivePageUrl() {
       urlSyncScheduled = false;
-      if (!autoPagerEnabled) return;
+      if (!autoPagerEnabled || document.fullscreenElement) return;
       const posts = center.querySelectorAll('section.c-section[id^="post_"][data-bb-page]');
       const probeY = 140;
       let visiblePage = activePage;
@@ -1199,6 +1199,7 @@
     window.addEventListener(
       'scroll',
       () => {
+        if (document.fullscreenElement) return;
         const currentY = window.scrollY;
         const scrollingUp = currentY < lastScrollY;
         lastScrollY = currentY;
@@ -1220,13 +1221,54 @@
     window.addEventListener(
       'wheel',
       (e) => {
-        if (!autoPagerEnabled) return;
+        if (!autoPagerEnabled || document.fullscreenElement) return;
         if (e.deltaY < 0 && window.scrollY <= 10 && Date.now() >= prevCooldownUntil && hasPrevPage && !isLoadingPrev) {
           loadPrevPage();
         }
       },
       { passive: true }
     );
+
+    // Prevent Chrome/Bahamut fullscreen exit (e.g. YouTube iframe + ESC) from jumping back to top
+    // and prevent fullscreen's transient scrollY=0 from triggering loadPrevPage().
+    let preFullscreenScrollY = null;
+    let lastNormalScrollY = window.scrollY;
+
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (!document.fullscreenElement) {
+          lastNormalScrollY = window.scrollY;
+        }
+      },
+      { passive: true }
+    );
+
+    function handleFullscreenChange() {
+      if (document.fullscreenElement) {
+        const currentY = window.scrollY;
+        preFullscreenScrollY = currentY > 0 ? currentY : lastNormalScrollY;
+        prevCooldownUntil = Date.now() + 1000;
+      } else if (preFullscreenScrollY !== null) {
+        const targetY = preFullscreenScrollY;
+        preFullscreenScrollY = null;
+        prevCooldownUntil = Date.now() + 800;
+        const restore = () => {
+          if (document.fullscreenElement) return;
+          if (Math.abs(window.scrollY - targetY) > 2) {
+            window.scrollTo({ top: targetY, behavior: 'instant' });
+          }
+          lastScrollY = window.scrollY;
+          lastNormalScrollY = window.scrollY;
+        };
+        restore();
+        requestAnimationFrame(restore);
+        setTimeout(restore, 60);
+      }
+    }
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
 
     // =========================================================
     // Thread Watcher ("監看此串") — Periodic polling + Bottom-Center Pill
@@ -1580,12 +1622,14 @@
 
           const latestPageNum = tailMeta.lastPageNum;
           if (latestPageNum > maxLoadedPage) {
-            const endScanPage = Math.min(latestPageNum, maxLoadedPage + MAX_GAP_PAGES_AFTER_POST);
-            for (let p = maxLoadedPage + 1; p <= endScanPage; p++) {
-              const pageMeta = await fetchPagePostsMeta(p);
-              collectFromMeta(pageMeta);
-            }
-            if (latestPageNum > endScanPage) {
+            const gap = latestPageNum - maxLoadedPage;
+            if (gap <= MAX_GAP_PAGES_AFTER_POST) {
+              for (let p = maxLoadedPage + 1; p <= latestPageNum; p++) {
+                const pageMeta = await fetchPagePostsMeta(p);
+                collectFromMeta(pageMeta);
+              }
+            } else {
+              // Far behind (> MAX_GAP_PAGES_AFTER_POST): skip scanning stale intermediate pages
               const lastMeta = await fetchPagePostsMeta(latestPageNum);
               collectFromMeta(lastMeta);
             }
@@ -1609,6 +1653,14 @@
         const oldestNewPostId = oldestNew?.id || null;
         const oldestNewPostPage = oldestNew?.page || null;
         const highestPendingSn = pendingNewPosts[pendingNewPosts.length - 1]?.sn || 0;
+
+        // If far behind (> MAX_GAP_PAGES_AFTER_POST), navigate directly to the target page
+        // instead of force-appending a distant page with a broken pagination gap.
+        if (oldestNewPostPage && oldestNewPostPage - maxLoadedPage > MAX_GAP_PAGES_AFTER_POST) {
+          const hash = oldestNewPostId ? `#${encodeURIComponent(oldestNewPostId)}` : '';
+          window.location.assign(`${buildPageUrl(oldestNewPostPage)}${hash}`);
+          return;
+        }
 
         isLoadingWatched = true;
         updateButtonAndStatusUI();
@@ -1657,30 +1709,13 @@
                   latestPageNum = pageRes.lastPageNum;
                 }
               }
-            } else {
-              // Far behind: jump-append the page containing the oldest new post (and latest page if different)
-              const targetPages = [];
-              if (oldestNewPostPage && oldestNewPostPage > maxLoadedPage) {
-                targetPages.push(oldestNewPostPage);
-              }
-              if (latestPageNum > maxLoadedPage && !targetPages.includes(latestPageNum)) {
-                targetPages.push(latestPageNum);
-              }
-              for (const tp of targetPages) {
-                const pageRes = await fetchPage(tp);
-                if (pageRes.nodesToInsert.length > 0) {
-                  const frag = document.createDocumentFragment();
-                  frag.appendChild(createDivider(`第 ${pageRes.resolvedPage} 頁（最新回覆）`, pageRes.resolvedPage));
-                  for (const node of pageRes.nodesToInsert) {
-                    frag.appendChild(node);
-                  }
-                  bottomBar.before(frag);
-                  hydratePosts(pageRes.newPostIds);
-                  allNewPostIds.push(...pageRes.newPostIds);
-                }
-                maxLoadedPage = Math.max(maxLoadedPage, pageRes.resolvedPage);
-                hasNextPage = pageRes.hasNext;
-              }
+            } else if (gap > MAX_GAP_PAGES_AFTER_POST) {
+              // Far behind: navigate directly to the page containing the new posts to preserve continuous pagination
+              const targetPage =
+                oldestNewPostPage && oldestNewPostPage > maxLoadedPage ? oldestNewPostPage : latestPageNum;
+              const hash = oldestNewPostId ? `#${encodeURIComponent(oldestNewPostId)}` : '';
+              window.location.assign(`${buildPageUrl(targetPage)}${hash}`);
+              return;
             }
           }
 
@@ -2594,6 +2629,779 @@
     );
   }
 
+  function initCommentCharCounter() {
+    const MAX_BYTES = 255;
+    const WARN_BYTES = 210;
+    const RADIUS = 10;
+    const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const encoder = new TextEncoder();
+
+    function getUtf8ByteLength(str) {
+      if (!str) return 0;
+      return encoder.encode(str).length;
+    }
+
+    function ensureRing(replyInput) {
+      let ring = replyInput.querySelector('.bb-comment-ring');
+      if (ring) return ring;
+
+      ring = document.createElement('span');
+      ring.className = 'bb-comment-ring';
+      ring.dataset.state = 'normal';
+      ring.setAttribute('aria-live', 'polite');
+
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('class', 'bb-comment-ring__svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+
+      const track = document.createElementNS(SVG_NS, 'circle');
+      track.setAttribute('class', 'bb-comment-ring__track');
+      track.setAttribute('cx', '12');
+      track.setAttribute('cy', '12');
+      track.setAttribute('r', String(RADIUS));
+
+      const bar = document.createElementNS(SVG_NS, 'circle');
+      bar.setAttribute('class', 'bb-comment-ring__bar');
+      bar.setAttribute('cx', '12');
+      bar.setAttribute('cy', '12');
+      bar.setAttribute('r', String(RADIUS));
+      bar.setAttribute('stroke-dasharray', CIRCUMFERENCE.toFixed(3));
+      bar.setAttribute('stroke-dashoffset', CIRCUMFERENCE.toFixed(3));
+
+      svg.appendChild(track);
+      svg.appendChild(bar);
+
+      const num = document.createElement('span');
+      num.className = 'bb-comment-ring__num';
+
+      ring.appendChild(svg);
+      ring.appendChild(num);
+
+      const commentIcon = replyInput.querySelector('.comment_icon');
+      if (commentIcon) {
+        commentIcon.prepend(ring);
+      } else {
+        ring.classList.add('bb-comment-ring--standalone');
+        replyInput.appendChild(ring);
+      }
+      return ring;
+    }
+
+    function updateCounter(textarea) {
+      if (!(textarea instanceof HTMLTextAreaElement)) return;
+      const replyInput = textarea.closest('.reply-input');
+      if (!replyInput) return;
+
+      const bytes = getUtf8ByteLength(textarea.value || '');
+      if (bytes === 0) {
+        const existing = replyInput.querySelector('.bb-comment-ring');
+        if (existing) {
+          existing.classList.remove('is-visible');
+          existing.dataset.state = 'normal';
+          existing.dataset.compact = '0';
+          existing.removeAttribute('title');
+          const numEl = existing.querySelector('.bb-comment-ring__num');
+          if (numEl) numEl.textContent = '';
+          const barEl = existing.querySelector('.bb-comment-ring__bar');
+          if (barEl) barEl.style.strokeDashoffset = CIRCUMFERENCE.toFixed(3);
+        }
+        return;
+      }
+
+      const ring = ensureRing(replyInput);
+      const barEl = ring.querySelector('.bb-comment-ring__bar');
+      const numEl = ring.querySelector('.bb-comment-ring__num');
+
+      const progress = Math.min(bytes / MAX_BYTES, 1);
+      const offset = CIRCUMFERENCE * (1 - progress);
+      let state = 'normal';
+      let label = '';
+      let tooltip = '';
+
+      if (bytes <= MAX_BYTES) {
+        const remaining = Math.floor((MAX_BYTES - bytes) / 3);
+        state = bytes >= WARN_BYTES ? 'warn' : 'normal';
+        label = String(remaining);
+        tooltip = `剩餘約 ${remaining} 字（${bytes} / ${MAX_BYTES} bytes）`;
+      } else {
+        const over = Math.ceil((bytes - MAX_BYTES) / 3);
+        state = 'over';
+        label = `-${over}`;
+        tooltip = `已超出約 ${over} 字（${bytes} / ${MAX_BYTES} bytes，超過上限無法送出）`;
+      }
+
+      ring.dataset.state = state;
+      ring.dataset.compact = label.length >= 3 ? '1' : '0';
+      ring.title = tooltip;
+      if (barEl) barEl.style.strokeDashoffset = offset.toFixed(3);
+      if (numEl) numEl.textContent = label;
+      ring.classList.add('is-visible');
+    }
+
+    function onTargetTextarea(e) {
+      const target = e.target;
+      if (target instanceof HTMLTextAreaElement && target.classList.contains('content-edit')) {
+        updateCounter(target);
+      }
+    }
+
+    document.addEventListener('input', onTargetTextarea, true);
+    document.addEventListener('change', onTargetTextarea, true);
+    document.addEventListener('focusin', onTargetTextarea, true);
+    document.addEventListener('focusout', onTargetTextarea, true);
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        const target = e.target;
+        if (!(target instanceof HTMLTextAreaElement) || !target.classList.contains('content-edit')) return;
+        if (e.key === 'Enter' || e.key === 'Escape') {
+          setTimeout(() => updateCounter(target), 80);
+          setTimeout(() => updateCounter(target), 350);
+        }
+      },
+      true
+    );
+
+    // Sync any pre-filled textareas (e.g. restored by browser bfcache)
+    document.querySelectorAll('.reply-input textarea.content-edit').forEach((ta) => {
+      if (ta.value) updateCounter(ta);
+    });
+  }
+
+  function initEditPostReturnAnchor() {
+    const EDIT_RETURN_KEY = 'bb_edit_return_target';
+    const EDIT_RETURN_TTL_MS = 30 * 60 * 1000;
+    const PRESERVED_PARAMS = ['bsn', 'snA', 'subbsn', 's_author', 's_sort', 's_key', 's_type', 'gp', 'media'];
+
+    function getCurrentThreadParams() {
+      const sp = new URLSearchParams(location.search);
+      const bsn = sp.get('bsn') || document.querySelector('form[name="frm"] input[name="bsn"]')?.value || '';
+      const snA = sp.get('snA') || document.querySelector('form[name="frm"] input[name="snA"]')?.value || '';
+      const sAuthor = sp.get('s_author') || '';
+      return { sp, bsn, snA, sAuthor };
+    }
+
+    function getRenderedPageNum() {
+      const n = parseInt(document.querySelector('#BH-pagebtn .pagenow')?.textContent?.trim() || '', 10);
+      if (Number.isFinite(n) && n > 0) return n;
+      const urlPage = parseInt(new URLSearchParams(location.search).get('page') || '1', 10);
+      return Number.isFinite(urlPage) && urlPage > 0 ? urlPage : 1;
+    }
+
+    function buildThreadPageUrl(pageNum, opts = {}) {
+      const current = new URL(location.href);
+      const next = new URL(current.pathname, current.origin);
+      for (const key of PRESERVED_PARAMS) {
+        const val = current.searchParams.get(key);
+        if (val !== null && val !== '') next.searchParams.set(key, val);
+      }
+      if (opts.bsn) next.searchParams.set('bsn', String(opts.bsn));
+      if (opts.snA) next.searchParams.set('snA', String(opts.snA));
+      if (opts.sAuthor !== undefined) {
+        if (opts.sAuthor) next.searchParams.set('s_author', opts.sAuthor);
+        else next.searchParams.delete('s_author');
+      }
+      if (opts.gothis) {
+        next.searchParams.delete('page');
+        next.searchParams.set('gothis', String(opts.gothis));
+      } else if (pageNum > 0) {
+        next.searchParams.set('page', String(pageNum));
+      }
+      return next.toString();
+    }
+
+    // Track which post's option menu was last interacted with
+    let lastInteractedPost = null;
+    function recordPostInteraction(e) {
+      const post = e.target?.closest?.('section.c-section[id^="post_"]');
+      if (!post) return;
+      const sn = post.id.replace(/^post_/, '');
+      if (!sn) return;
+      const page = parseInt(post.dataset.bbPage || '', 10) || getRenderedPageNum();
+      lastInteractedPost = { sn, page, ts: Date.now() };
+    }
+
+    document.addEventListener('pointerdown', recordPostInteraction, true);
+    document.addEventListener('click', recordPostInteraction, true);
+
+    // Capture-phase click on "編輯文章" BEFORE Bahamut's forum_c.js reads location.search.get("page")
+    document.addEventListener(
+      'click',
+      (e) => {
+        const editLink = e.target?.closest?.('a[data-action="edit"]');
+        if (!editLink) return;
+
+        const { sp, bsn, snA, sAuthor } = getCurrentThreadParams();
+        const directPost = editLink.closest('section.c-section[id^="post_"]');
+        let sn = directPost ? directPost.id.replace(/^post_/, '') : '';
+        let page = directPost ? parseInt(directPost.dataset.bbPage || '', 10) || getRenderedPageNum() : 0;
+
+        if (!sn && lastInteractedPost && Date.now() - lastInteractedPost.ts < 60 * 1000) {
+          sn = lastInteractedPost.sn;
+          page = lastInteractedPost.page;
+        }
+        if (!page) {
+          page = getRenderedPageNum();
+        }
+
+        // Patch location.search with the true page so Bahamut's own edit handler doesn't fall back to page=1
+        if (page > 0 && sp.get('page') !== String(page)) {
+          try {
+            history.replaceState(null, '', buildThreadPageUrl(page));
+          } catch (_) {}
+        }
+
+        if (bsn && snA && sn) {
+          try {
+            sessionStorage.setItem(
+              EDIT_RETURN_KEY,
+              JSON.stringify({
+                bsn: String(bsn),
+                snA: String(snA),
+                sn: String(sn),
+                page,
+                sAuthor,
+                ts: Date.now(),
+                redirected: false
+              })
+            );
+          } catch (_) {}
+        }
+      },
+      true
+    );
+
+    // Handle returning to C.php after finishing an edit
+    try {
+      const raw = sessionStorage.getItem(EDIT_RETURN_KEY);
+      if (!raw) return false;
+      const rec = JSON.parse(raw);
+      if (!rec?.bsn || !rec?.snA || !rec?.sn) {
+        sessionStorage.removeItem(EDIT_RETURN_KEY);
+        return false;
+      }
+      if (Date.now() - (rec.ts || 0) > EDIT_RETURN_TTL_MS) {
+        sessionStorage.removeItem(EDIT_RETURN_KEY);
+        return false;
+      }
+
+      const { bsn, snA } = getCurrentThreadParams();
+      if (String(bsn) !== String(rec.bsn) || String(snA) !== String(rec.snA)) {
+        return false;
+      }
+
+      const ref = document.referrer || '';
+      const fromEditPage = !ref || /\/post1\.php|\/post2\.php|\/post\/\d+\/edit\//i.test(ref);
+      if (!fromEditPage && !rec.redirected) {
+        return false;
+      }
+
+      const targetPost = document.getElementById(`post_${rec.sn}`);
+      if (targetPost) {
+        sessionStorage.removeItem(EDIT_RETURN_KEY);
+        targetPost.classList.remove('bb-new-post-highlight');
+        void targetPost.offsetWidth;
+        targetPost.classList.add('bb-new-post-highlight');
+        pinElementToTop(targetPost, NAV_OFFSET, 4500);
+        return true;
+      }
+
+      // Target post is not on the page Bahamut redirected us to (e.g. bounced to page 1)
+      if (!rec.redirected) {
+        const currentPage = getRenderedPageNum();
+        rec.redirected = true;
+        sessionStorage.setItem(EDIT_RETURN_KEY, JSON.stringify(rec));
+
+        const targetUrl =
+          rec.page > 0 && rec.page !== currentPage
+            ? buildThreadPageUrl(rec.page, { bsn: rec.bsn, snA: rec.snA, sAuthor: rec.sAuthor })
+            : !rec.sAuthor
+              ? buildThreadPageUrl(0, { bsn: rec.bsn, snA: rec.snA, gothis: rec.sn })
+              : '';
+
+        if (targetUrl && targetUrl !== location.href) {
+          location.replace(targetUrl);
+          return true;
+        }
+      }
+
+      sessionStorage.removeItem(EDIT_RETURN_KEY);
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function initYouTubePlayIndicator() {
+    const YT_ORIGIN_RE = /^https:\/\/(?:www\.)?youtube(?:-nocookie)?\.com$/i;
+    const YT_IFRAME_SELECTOR = 'iframe[src*="youtube.com/embed/"], iframe[src*="youtube-nocookie.com/embed/"]';
+    const ARROW_UP_SVG =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>';
+    const ARROW_DOWN_SVG =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>';
+    const YT_ICON_SVG =
+      '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.58 7.19a2.75 2.75 0 0 0-1.94-1.95C17.93 4.78 12 4.78 12 4.78s-5.93 0-7.64.46A2.75 2.75 0 0 0 2.42 7.2C1.96 8.91 1.96 12.5 1.96 12.5s0 3.59.46 5.3a2.75 2.75 0 0 0 1.94 1.95c1.71.46 7.64.46 7.64.46s5.93 0 7.64-.46a2.75 2.75 0 0 0 1.94-1.95c.46-1.71.46-5.3.46-5.3s0-3.59-.46-5.31ZM10 15.54V9.46l5.2 3.04-5.2 3.04Z"/></svg>';
+    const PAUSE_ICON_SVG =
+      '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+
+    let nextYtId = 0;
+    const ytEntries = new Map();
+    let activeEntry = null;
+    let pillEl = null;
+    let arrowEl = null;
+    let textEl = null;
+    let mainBtnEl = null;
+    let currentDir = null;
+    let updateScheduled = false;
+
+    function resolveFloorLabel(iframe) {
+      const post = iframe.closest('section.c-section[id^="post_"]');
+      if (!post) return '';
+      const raw =
+        post.querySelector('.bb-x-floor-badge')?.textContent?.trim() ||
+        post.querySelector('.c-post__header__author .floor')?.textContent?.trim() ||
+        '';
+      return raw.replace(/\s+/g, ' ');
+    }
+
+    function ensurePill() {
+      if (pillEl) return pillEl;
+
+      pillEl = document.createElement('div');
+      pillEl.className = 'bb-yt-pill bb-yt-pill--top';
+      pillEl.setAttribute('role', 'region');
+      pillEl.setAttribute('aria-label', 'YouTube 播放位置提示');
+
+      mainBtnEl = document.createElement('button');
+      mainBtnEl.type = 'button';
+      mainBtnEl.className = 'bb-yt-pill-main';
+
+      arrowEl = document.createElement('span');
+      arrowEl.className = 'bb-yt-pill-arrow';
+      arrowEl.innerHTML = ARROW_UP_SVG;
+
+      const iconEl = document.createElement('span');
+      iconEl.className = 'bb-yt-pill-icon';
+      iconEl.innerHTML = YT_ICON_SVG;
+
+      textEl = document.createElement('span');
+      textEl.className = 'bb-yt-pill-text';
+      textEl.textContent = '正在播放 YouTube';
+
+      mainBtnEl.append(arrowEl, iconEl, textEl);
+      mainBtnEl.addEventListener('click', () => {
+        if (!activeEntry || !activeEntry.iframe.isConnected) return;
+        const target = activeEntry.iframe.closest('.videoWrapper') || activeEntry.iframe;
+        const rect = target.getBoundingClientRect();
+        const targetTop = Math.max(96, Math.round((window.innerHeight - rect.height) / 2));
+        pinElementToTop(target, targetTop, 1800);
+        const post = activeEntry.iframe.closest('section.c-section[id^="post_"]');
+        if (post) {
+          post.classList.remove('bb-new-post-highlight');
+          void post.offsetWidth;
+          post.classList.add('bb-new-post-highlight');
+        }
+        requestAnimationFrame(updatePill);
+      });
+
+      const pauseBtn = document.createElement('button');
+      pauseBtn.type = 'button';
+      pauseBtn.className = 'bb-yt-pill-pause';
+      pauseBtn.title = '暫停播放';
+      pauseBtn.setAttribute('aria-label', '暫停播放');
+      pauseBtn.innerHTML = PAUSE_ICON_SVG;
+      pauseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!activeEntry || !activeEntry.iframe.isConnected) return;
+        const targetEntry = activeEntry;
+        const pauseIds = new Set([targetEntry.ytWidgetId, targetEntry.id].filter((v) => v !== null && v !== undefined));
+        for (const pid of pauseIds) {
+          try {
+            targetEntry.iframe.contentWindow?.postMessage(
+              JSON.stringify({
+                event: 'command',
+                func: 'pauseVideo',
+                args: [],
+                id: pid,
+                channel: 'widget'
+              }),
+              '*'
+            );
+          } catch (_) {}
+        }
+        targetEntry.playing = false;
+        targetEntry.lastPausedTs = Date.now();
+        targetEntry.lastCurrentTime = null;
+        targetEntry.tickStreak = 0;
+        pickActiveEntry();
+        updatePill();
+      });
+
+      pillEl.append(mainBtnEl, pauseBtn);
+      document.body.appendChild(pillEl);
+      return pillEl;
+    }
+
+    function pickActiveEntry() {
+      let best = null;
+      for (const [id, entry] of ytEntries.entries()) {
+        if (!entry.iframe.isConnected) {
+          ytEntries.delete(id);
+          continue;
+        }
+        if (entry.playing && (!best || entry.lastActiveTs > best.lastActiveTs)) {
+          best = entry;
+        }
+      }
+      activeEntry = best;
+    }
+
+    function updatePill() {
+      updateScheduled = false;
+      if (activeEntry && !activeEntry.iframe.isConnected) {
+        pickActiveEntry();
+      }
+
+      if (!activeEntry || !activeEntry.playing || document.fullscreenElement) {
+        if (pillEl) pillEl.classList.remove('bb-visible');
+        return;
+      }
+
+      const rect = activeEntry.iframe.getBoundingClientRect();
+      const topBound = 88;
+      const bottomBound = window.innerHeight;
+
+      let dir = null;
+      if (rect.bottom <= topBound + 20) {
+        dir = 'top';
+      } else if (rect.top >= bottomBound - 20) {
+        dir = 'bottom';
+      }
+
+      if (!dir) {
+        if (pillEl) pillEl.classList.remove('bb-visible');
+        return;
+      }
+
+      ensurePill();
+
+      const floor = activeEntry.floor || resolveFloorLabel(activeEntry.iframe);
+      activeEntry.floor = floor;
+      const title = activeEntry.title || '';
+      const label = floor
+        ? title
+          ? `${floor} · ${title}`
+          : `${floor} 正在播放 YouTube`
+        : title
+          ? `正在播放 · ${title}`
+          : '正在播放 YouTube';
+
+      textEl.textContent = label;
+      mainBtnEl.title = dir === 'top' ? `回到上方：${label}` : `前往下方：${label}`;
+
+      if (currentDir !== dir) {
+        currentDir = dir;
+        pillEl.classList.toggle('bb-yt-pill--top', dir === 'top');
+        pillEl.classList.toggle('bb-yt-pill--bottom', dir === 'bottom');
+        arrowEl.innerHTML = dir === 'top' ? ARROW_UP_SVG : ARROW_DOWN_SVG;
+      }
+
+      if (dir === 'bottom') {
+        const watchPillVisible = Boolean(document.querySelector('.bb-watch-new-pill.bb-visible'));
+        pillEl.classList.toggle('bb-yt-pill--stacked', watchPillVisible);
+      } else {
+        pillEl.classList.remove('bb-yt-pill--stacked');
+      }
+
+      pillEl.classList.add('bb-visible');
+    }
+
+    function scheduleUpdate() {
+      if (!activeEntry || updateScheduled) return;
+      updateScheduled = true;
+      requestAnimationFrame(updatePill);
+    }
+
+    function sendListeningHandshake(entry) {
+      if (!entry.iframe.isConnected || entry.ready) {
+        if (entry.handshakeTimer) {
+          clearInterval(entry.handshakeTimer);
+          entry.handshakeTimer = null;
+        }
+        return;
+      }
+      try {
+        entry.iframe.contentWindow?.postMessage(
+          JSON.stringify({ event: 'listening', id: entry.id, channel: 'widget' }),
+          '*'
+        );
+      } catch (_) {}
+    }
+
+    function startHandshakePolling(entry) {
+      if (entry.ready || !entry.iframe.isConnected) return;
+      sendListeningHandshake(entry);
+      if (entry.handshakeTimer) return;
+      let attempts = 0;
+      entry.handshakeTimer = setInterval(() => {
+        attempts++;
+        if (entry.ready || !entry.iframe.isConnected || attempts > 40) {
+          clearInterval(entry.handshakeTimer);
+          entry.handshakeTimer = null;
+          return;
+        }
+        sendListeningHandshake(entry);
+      }, 300);
+    }
+
+    function stopHandshakePolling(entry) {
+      if (entry.handshakeTimer) {
+        clearInterval(entry.handshakeTimer);
+        entry.handshakeTimer = null;
+      }
+    }
+
+    function subscribePlayerEvents(entry) {
+      if (entry.subscribed || !entry.iframe.isConnected) return;
+      entry.subscribed = true;
+      try {
+        entry.iframe.contentWindow?.postMessage(
+          JSON.stringify({
+            event: 'command',
+            func: 'addEventListener',
+            args: ['onStateChange'],
+            id: entry.ytWidgetId ?? entry.id,
+            channel: 'widget'
+          }),
+          '*'
+        );
+      } catch (_) {}
+    }
+
+    function activateYouTubeIframe(entry) {
+      if (!entry.iframe.isConnected) return;
+      if (!entry.activated) {
+        entry.activated = true;
+        const iframe = entry.iframe;
+        const rawSrc = iframe.getAttribute('src') || '';
+        try {
+          const u = new URL(rawSrc, location.href);
+          const hadLazy = iframe.getAttribute('loading') === 'lazy';
+          const needsApi = u.searchParams.get('enablejsapi') !== '1';
+          if (hadLazy) {
+            iframe.removeAttribute('loading');
+          }
+          if (needsApi || hadLazy) {
+            u.searchParams.set('enablejsapi', '1');
+            u.searchParams.set('origin', location.origin);
+            iframe.src = u.toString();
+          }
+        } catch (_) {}
+      }
+      if (!entry.ready) {
+        startHandshakePolling(entry);
+      }
+    }
+
+    const handshakeObserver =
+      typeof IntersectionObserver === 'function'
+        ? new IntersectionObserver(
+            (entries) => {
+              for (const ioEntry of entries) {
+                const id = ioEntry.target?.dataset?.bbYtId;
+                const entry = id ? ytEntries.get(id) : null;
+                if (!entry) continue;
+                if (ioEntry.isIntersecting) {
+                  activateYouTubeIframe(entry);
+                } else {
+                  stopHandshakePolling(entry);
+                }
+              }
+            },
+            { rootMargin: '400px 0px' }
+          )
+        : null;
+
+    function wireYouTubeIframe(iframe) {
+      if (!(iframe instanceof HTMLIFrameElement)) return;
+      if (iframe.dataset.bbYtId) return;
+
+      const rawSrc = iframe.getAttribute('src') || '';
+      if (!/youtube(?:-nocookie)?\.com\/embed\//i.test(rawSrc)) return;
+
+      const id = `bb-yt-${++nextYtId}`;
+      iframe.dataset.bbYtId = id;
+
+      const entry = {
+        id,
+        ytWidgetId: null,
+        iframe,
+        playing: false,
+        activated: false,
+        ready: false,
+        subscribed: false,
+        handshakeTimer: null,
+        lastPausedTs: 0,
+        lastCurrentTime: null,
+        lastCurrentTimeTs: 0,
+        tickStreak: 0,
+        title: '',
+        floor: resolveFloorLabel(iframe),
+        lastActiveTs: 0
+      };
+      ytEntries.set(id, entry);
+
+      iframe.addEventListener('load', () => {
+        if (entry.activated && !entry.ready) startHandshakePolling(entry);
+      });
+      const wrapper = iframe.closest('.videoWrapper');
+      if (wrapper) {
+        wrapper.addEventListener('pointerenter', () => activateYouTubeIframe(entry), { passive: true });
+      }
+      const rect = iframe.getBoundingClientRect();
+      const alreadyNearViewport = rect.bottom >= -400 && rect.top <= window.innerHeight + 400;
+      if (alreadyNearViewport) {
+        activateYouTubeIframe(entry);
+      }
+      if (handshakeObserver) {
+        handshakeObserver.observe(iframe);
+      } else if (!alreadyNearViewport) {
+        activateYouTubeIframe(entry);
+      }
+    }
+
+    function scanYouTubeIframes(root = document) {
+      root.querySelectorAll(YT_IFRAME_SELECTOR).forEach(wireYouTubeIframe);
+    }
+
+    function applyState(entry, state, title) {
+      if (!entry) return;
+      entry.ready = true;
+      stopHandshakePolling(entry);
+      subscribePlayerEvents(entry);
+      if (title && typeof title === 'string') {
+        entry.title = title.trim();
+      }
+      if (state === 1) {
+        entry.playing = true;
+        entry.lastActiveTs = Date.now();
+        activeEntry = entry;
+        updatePill();
+      } else if (state === 0 || state === 2 || state === -1) {
+        entry.playing = false;
+        entry.lastPausedTs = Date.now();
+        entry.lastCurrentTime = null;
+        entry.tickStreak = 0;
+        if (activeEntry === entry) {
+          pickActiveEntry();
+        }
+        updatePill();
+      }
+    }
+
+    window.addEventListener('message', (e) => {
+      if (!YT_ORIGIN_RE.test(e.origin)) return;
+      let data = e.data;
+      if (typeof data === 'string') {
+        if (!data.startsWith('{')) return;
+        try {
+          data = JSON.parse(data);
+        } catch (_) {
+          return;
+        }
+      }
+      if (!data || typeof data !== 'object') return;
+
+      let entry = data.id ? ytEntries.get(String(data.id)) : null;
+      if (!entry && e.source) {
+        for (const candidate of ytEntries.values()) {
+          if (candidate.iframe.contentWindow === e.source) {
+            entry = candidate;
+            break;
+          }
+        }
+      }
+      if (!entry) return;
+
+      if (data.event !== 'alreadyInitialized' && data.id !== undefined && data.id !== null) {
+        entry.ytWidgetId = data.id;
+      }
+
+      if (data.event === 'onReady' || data.event === 'initialDelivery' || data.event === 'alreadyInitialized') {
+        entry.ready = true;
+        stopHandshakePolling(entry);
+        subscribePlayerEvents(entry);
+        if (data.info && typeof data.info === 'object') {
+          const title = data.info.videoData?.title || null;
+          if (title) entry.title = title;
+          if (typeof data.info.playerState === 'number') {
+            applyState(entry, data.info.playerState, title);
+          }
+        }
+        return;
+      }
+
+      if (data.event === 'onStateChange' && typeof data.info === 'number') {
+        applyState(entry, data.info, null);
+        return;
+      }
+
+      if (data.event === 'infoDelivery' && data.info && typeof data.info === 'object') {
+        const title = data.info.videoData?.title || null;
+        if (title) entry.title = title;
+        if (typeof data.info.playerState === 'number') {
+          applyState(entry, data.info.playerState, title);
+        } else if (typeof data.info.currentTime === 'number') {
+          const now = Date.now();
+          const prevTime = entry.lastCurrentTime;
+          const prevTs = entry.lastCurrentTimeTs;
+          entry.lastCurrentTime = data.info.currentTime;
+          entry.lastCurrentTimeTs = now;
+          if (!entry.playing && now - entry.lastPausedTs > 2000 && prevTime !== null && now - prevTs < 1200) {
+            if (data.info.currentTime > prevTime + 0.05) {
+              entry.tickStreak = (entry.tickStreak || 0) + 1;
+              if (entry.tickStreak >= 3) {
+                applyState(entry, 1, title);
+              }
+            } else {
+              entry.tickStreak = 0;
+            }
+          }
+        }
+      }
+    });
+
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate, { passive: true });
+    document.addEventListener('fullscreenchange', updatePill);
+    document.addEventListener('webkitfullscreenchange', updatePill);
+
+    scanYouTubeIframes(document);
+
+    const center = document.querySelector('.main-container__center');
+    if (center) {
+      const mo = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+          if (m.type === 'attributes' && m.target instanceof HTMLIFrameElement) {
+            wireYouTubeIframe(m.target);
+          } else if (m.type === 'childList') {
+            for (const node of m.addedNodes) {
+              if (!(node instanceof Element)) continue;
+              if (node instanceof HTMLIFrameElement) {
+                wireYouTubeIframe(node);
+              } else {
+                scanYouTubeIframes(node);
+              }
+            }
+          }
+        }
+      });
+      mo.observe(center, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+    }
+  }
+
   function init() {
     initStickyHeaderSwap();
     initTwitterCardsOnPage();
@@ -2601,7 +3409,10 @@
     initLatestFloorButton();
     initAutoPager();
     initNoticePreviewDialog();
-    const handledHash = fixInitialAnchorOffset();
+    initCommentCharCounter();
+    initYouTubePlayIndicator();
+    const handledEditReturn = initEditPostReturnAnchor();
+    const handledHash = handledEditReturn ? true : fixInitialAnchorOffset();
     if (!handledHash) {
       initReloadScrollAnchor();
     }
