@@ -388,14 +388,95 @@
     }
   }
 
+  const TWITTER_WIDGETS_SRC = 'https://platform.twitter.com/widgets.js';
+  const pendingTwitterTargets = new Set();
+  let twitterScriptHooked = false;
+
+  function loadTwitterTarget(twttr, target) {
+    if (!target || !target.isConnected || typeof twttr?.widgets?.load !== 'function') return;
+    try {
+      twttr.widgets.load(target);
+    } catch (_) {}
+  }
+
+  function flushPendingTwitterTargets() {
+    if (pendingTwitterTargets.size === 0) return;
+    const twttr = window.twttr;
+    if (typeof twttr?.widgets?.load === 'function') {
+      const targets = Array.from(pendingTwitterTargets);
+      pendingTwitterTargets.clear();
+      for (const target of targets) {
+        loadTwitterTarget(twttr, target);
+      }
+      return;
+    }
+    if (typeof twttr?.ready === 'function') {
+      twttr.ready((readyTwttr) => {
+        const targets = Array.from(pendingTwitterTargets);
+        pendingTwitterTargets.clear();
+        for (const target of targets) {
+          loadTwitterTarget(readyTwttr, target);
+        }
+      });
+    }
+  }
+
+  function ensureTwitterWidgetsLoaded() {
+    if (typeof window.twttr?.widgets?.load === 'function' || typeof window.twttr?.ready === 'function') {
+      flushPendingTwitterTargets();
+      return;
+    }
+    if (twitterScriptHooked) return;
+    twitterScriptHooked = true;
+
+    const existingScript = Array.from(document.scripts).find(
+      (s) => typeof s.src === 'string' && s.src.includes('platform.twitter.com/widgets.js')
+    );
+    if (existingScript) {
+      existingScript.addEventListener('load', () => {
+        flushPendingTwitterTargets();
+      }, { once: true });
+      setTimeout(flushPendingTwitterTargets, 0);
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = TWITTER_WIDGETS_SRC;
+    script.charset = 'utf-8';
+    script.async = true;
+    script.addEventListener('load', () => {
+      flushPendingTwitterTargets();
+    }, { once: true });
+    script.addEventListener('error', () => {
+      twitterScriptHooked = false;
+    }, { once: true });
+    (document.head || document.documentElement).appendChild(script);
+  }
+
+  function hydrateTwitterEmbeds(roots) {
+    if (!Array.isArray(roots) || roots.length === 0) return;
+    let hasUnrendered = false;
+
+    for (const root of roots) {
+      if (!root || !root.isConnected) continue;
+      const unrendered = root.querySelectorAll('blockquote.twitter-tweet:not([data-bb-twttr-hydrated])');
+      if (unrendered.length === 0) continue;
+
+      unrendered.forEach((bq) => {
+        bq.dataset.bbTwttrHydrated = '1';
+      });
+      pendingTwitterTargets.add(root);
+      hasUnrendered = true;
+    }
+
+    if (!hasUnrendered) return;
+    ensureTwitterWidgetsLoaded();
+  }
+
   // 1. Hydrate dynamically auto-loaded posts (or posts inside notification preview dialog)
   window.addEventListener('bb:hydrate-posts', (event) => {
     const postIds = event?.detail?.postIds;
     const containerSelector = event?.detail?.containerSelector;
-
-    const C = window.Forum?.C;
-    const Common = window.Forum?.Common;
-    if (!C && !Common) return;
 
     const postEls = [];
     let container = null;
@@ -414,6 +495,11 @@
     if (postEls.length === 0) return;
 
     const isNoticeDialog = Boolean(container && container.classList.contains('bb-notice-dialog-body'));
+    hydrateTwitterEmbeds(isNoticeDialog ? [container] : postEls);
+
+    const C = window.Forum?.C;
+    const Common = window.Forum?.Common;
+    if (!C && !Common) return;
     if (isNoticeDialog) {
       ensureDialogStickerDelegate(container);
       if (typeof Common?.initPhotoSwipe === 'function') {

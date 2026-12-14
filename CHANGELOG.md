@@ -4,6 +4,13 @@
 
 ---
 
+## v0.9.1
+
+### 問題修復
+- **修正動態載入樓層的 X / Twitter 推文與影片無法渲染預覽問題**：於 `page-bridge.js` 的 `bb:hydrate-posts` 流程中新增 Twitter Widgets 補渲染機制（支援 `twttr.widgets.load`、`twttr.ready` 佇列與未載入 `platform.twitter.com/widgets.js` 時的自動補載），讓通知快速預覽彈窗、無刷新快速回文插入與無限滾動上下換頁載入的推文／影片卡片都能正常顯示完整預覽，不再只剩下純網址。
+
+---
+
 ## v0.9.0
 
 ### 新增功能
