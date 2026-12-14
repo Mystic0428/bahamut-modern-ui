@@ -6,8 +6,9 @@
 
 ## v0.9.1
 
-### 問題修復
+### 問題修復與體驗優化
 - **修正動態載入樓層的 X / Twitter 推文與影片無法渲染預覽問題**：於 `page-bridge.js` 的 `bb:hydrate-posts` 流程中新增 Twitter Widgets 補渲染機制（支援 `twttr.widgets.load`、`twttr.ready` 佇列與未載入 `platform.twitter.com/widgets.js` 時的自動補載），讓通知快速預覽彈窗、無刷新快速回文插入與無限滾動上下換頁載入的推文／影片卡片都能正常顯示完整預覽，不再只剩下純網址。
+- **新增 X / Twitter 推文載入骨架（Skeleton）**：在 `blockquote.twitter-tweet` 載入與轉換期間顯示 `550×240` 圓角卡片骨架（中央 X Logo 標誌＋微光掃描動畫，支援亮／暗色主題，底部保留可點擊原網址），並於真實推文 `iframe` 顯示瞬間無縫切換、避免雙層閃現。
 
 ---
 
