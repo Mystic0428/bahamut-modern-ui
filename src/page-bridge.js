@@ -502,9 +502,10 @@
     if (!C && !Common) return;
     if (isNoticeDialog) {
       ensureDialogStickerDelegate(container);
+      const pswpScope = containerSelector || '.bb-notice-dialog-body';
       if (typeof Common?.initPhotoSwipe === 'function') {
-        try { Common.initPhotoSwipe('.bb-notice-dialog-body .c-article__content'); } catch (_) {}
-        try { Common.initPhotoSwipe('.bb-notice-dialog-body .c-reply'); } catch (_) {}
+        try { Common.initPhotoSwipe(`${pswpScope} .c-article__content`); } catch (_) {}
+        try { Common.initPhotoSwipe(`${pswpScope} .c-reply`); } catch (_) {}
       }
     }
 
