@@ -2868,14 +2868,14 @@ html[data-theme="dark"] .bb-watch-status {
   padding: 7px 18px 7px 14px;
   border: none;
   border-radius: 999px;
-  background: #16a34a;
+  background: linear-gradient(90deg, #00b0b6, #09635d);
   color: #ffffff;
   font-size: 14px;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
   user-select: none;
-  box-shadow: 0 6px 22px rgba(22, 163, 74, 0.45), 0 2px 10px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 6px 22px rgba(0, 176, 182, 0.42), 0 2px 10px rgba(0, 0, 0, 0.28);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -3098,14 +3098,14 @@ html[data-theme="dark"] .bb-watch-status {
   padding: 9px 18px 9px 14px;
   border: none;
   border-radius: 999px;
-  background: #16a34a;
+  background: linear-gradient(90deg, #00b0b6, #09635d);
   color: #ffffff;
   font-size: 14px;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
   user-select: none;
-  box-shadow: 0 6px 22px rgba(22, 163, 74, 0.45), 0 2px 10px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 6px 22px rgba(0, 176, 182, 0.42), 0 2px 10px rgba(0, 0, 0, 0.28);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -3125,7 +3125,7 @@ html[data-theme="dark"] .bb-watch-status {
 }
 
 .bb-unread-wall-pill:hover {
-  background: #15803d;
+  background: linear-gradient(90deg, #00c0c7, #0b746d);
 }
 
 .bb-unread-wall-pill:active {
@@ -3310,7 +3310,7 @@ html[data-theme="dark"] .bb-watch-status {
 }
 
 .bb-wall-nav-btn:hover:not(:disabled) {
-  background: #16a34a;
+  background: #00b0b6;
 }
 
 .bb-wall-nav-btn:active:not(:disabled) {
@@ -3349,8 +3349,8 @@ html[data-theme="dark"] .bb-watch-status {
 }
 
 .bb-wall-notice-chip--jump:hover {
-  border-color: #16a34a;
-  background: rgba(22, 163, 74, 0.22);
+  border-color: #00b0b6;
+  background: rgba(0, 176, 182, 0.2);
   transform: translateX(-2px);
 }
 
@@ -3455,18 +3455,18 @@ html[data-theme="dark"] .bb-wall-peek-cover:hover {
   gap: 6px;
   padding: 5px 14px;
   border-radius: 999px;
-  background: rgba(22, 163, 74, 0.94);
+  background: linear-gradient(90deg, #00b0b6, #09635d);
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 700;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
   opacity: 0.94;
-  transition: transform 0.16s ease, opacity 0.16s ease, background-color 0.16s ease;
+  transition: transform 0.16s ease, opacity 0.16s ease, filter 0.16s ease;
 }
 
 .bb-wall-peek-cover:hover .bb-wall-peek-label {
   opacity: 1;
-  background: #15803d;
+  filter: brightness(1.08);
   transform: scale(1.03);
 }
 
