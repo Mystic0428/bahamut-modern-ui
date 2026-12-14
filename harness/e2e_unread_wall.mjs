@@ -130,6 +130,7 @@ export async function run(ctx) {
   assert(pillGeo.countText === '5', `Pill displays unread count "5" (got "${pillGeo.countText}")`);
   assert(pillGeo.pillRect.top >= pillGeo.navBottom + 40, `Pill top (${pillGeo.pillRect.top}px) clears .main-nav + .BH-menuE`);
   assert(!pillGeo.overlapsQuicktool, 'Pill does not overlap .baha_quicktool');
+  await screenshot('harness/.artifacts/wall_pill_visible.png');
 
   // -------------------------------------------------------
   // 3. Intercept ONLY navigation_notification.php?type=0 via CDP Fetch

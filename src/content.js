@@ -1947,72 +1947,6 @@
     window.addEventListener('scroll', updateSwap, { passive: true });
   }
 
-  function buildSplitSkeletonHTML() {
-    return `
-      <div class="bb-notice-dialog-skeleton" aria-busy="true">
-        <div class="bb-x-left">
-          <div class="bb-x-header">
-            <div class="bb-sk-block bb-sk-circle" style="width:42px;height:42px;"></div>
-            <div class="bb-x-author-meta" style="gap:7px;">
-              <div class="bb-sk-block" style="width:160px;height:14px;"></div>
-              <div class="bb-sk-block" style="width:105px;height:12px;"></div>
-            </div>
-            <div class="bb-sk-block bb-sk-pill" style="width:52px;height:20px;margin-left:auto;"></div>
-          </div>
-          <div class="bb-sk-lines">
-            <div class="bb-sk-block" style="width:94%;height:15px;"></div>
-            <div class="bb-sk-block" style="width:86%;height:15px;"></div>
-            <div class="bb-sk-block" style="width:72%;height:15px;"></div>
-            <div class="bb-sk-block" style="width:100%;height:180px;margin-top:6px;border-radius:12px;"></div>
-            <div class="bb-sk-block" style="width:62%;height:15px;"></div>
-          </div>
-        </div>
-        <div class="bb-x-right">
-          <div class="bb-x-comments-header">留言</div>
-          <div class="bb-sk-comments-list">
-            <div class="bb-sk-comment-item">
-              <div class="bb-sk-block bb-sk-circle" style="width:32px;height:32px;"></div>
-              <div class="bb-sk-comment-body">
-                <div class="bb-sk-block" style="width:45%;height:12px;"></div>
-                <div class="bb-sk-block" style="width:90%;height:13px;"></div>
-              </div>
-            </div>
-            <div class="bb-sk-comment-item">
-              <div class="bb-sk-block bb-sk-circle" style="width:32px;height:32px;"></div>
-              <div class="bb-sk-comment-body">
-                <div class="bb-sk-block" style="width:38%;height:12px;"></div>
-                <div class="bb-sk-block" style="width:82%;height:13px;"></div>
-              </div>
-            </div>
-            <div class="bb-sk-comment-item">
-              <div class="bb-sk-block bb-sk-circle" style="width:32px;height:32px;"></div>
-              <div class="bb-sk-comment-body">
-                <div class="bb-sk-block" style="width:52%;height:12px;"></div>
-                <div class="bb-sk-block" style="width:76%;height:13px;"></div>
-              </div>
-            </div>
-          </div>
-          <div class="bb-sk-editor-bar">
-            <div class="bb-sk-block bb-sk-circle" style="width:32px;height:32px;"></div>
-            <div class="bb-sk-block" style="flex:1;height:34px;border-radius:8px;"></div>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  function makeStashedId(id, prefix = '__bb_bg_') {
-    const idx = id.indexOf('_');
-    if (idx !== -1) {
-      return `${id.slice(0, idx + 1)}${prefix}${id.slice(idx + 1)}`;
-    }
-    return `${prefix}${id}`;
-  }
-
-  function escapeSelectorId(id) {
-    return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id.replace(/([^\w-])/g, '\\$1');
-  }
-
   function initNoticePreviewDialog() {
     const noticePopover = document.querySelector('.notice-popover');
     if (!noticePopover || noticePopover.hasAttribute('data-bb-notice-dialog-init')) return;
@@ -2069,7 +2003,73 @@
       });
     }
 
+    function buildSplitSkeletonHTML() {
+      return `
+        <div class="bb-notice-dialog-skeleton" aria-busy="true">
+          <div class="bb-x-left">
+            <div class="bb-x-header">
+              <div class="bb-sk-block bb-sk-circle" style="width:42px;height:42px;"></div>
+              <div class="bb-x-author-meta" style="gap:7px;">
+                <div class="bb-sk-block" style="width:160px;height:14px;"></div>
+                <div class="bb-sk-block" style="width:105px;height:12px;"></div>
+              </div>
+              <div class="bb-sk-block bb-sk-pill" style="width:52px;height:20px;margin-left:auto;"></div>
+            </div>
+            <div class="bb-sk-lines">
+              <div class="bb-sk-block" style="width:94%;height:15px;"></div>
+              <div class="bb-sk-block" style="width:86%;height:15px;"></div>
+              <div class="bb-sk-block" style="width:72%;height:15px;"></div>
+              <div class="bb-sk-block" style="width:100%;height:180px;margin-top:6px;border-radius:12px;"></div>
+              <div class="bb-sk-block" style="width:62%;height:15px;"></div>
+            </div>
+          </div>
+          <div class="bb-x-right">
+            <div class="bb-x-comments-header">留言</div>
+            <div class="bb-sk-comments-list">
+              <div class="bb-sk-comment-item">
+                <div class="bb-sk-block bb-sk-circle" style="width:32px;height:32px;"></div>
+                <div class="bb-sk-comment-body">
+                  <div class="bb-sk-block" style="width:45%;height:12px;"></div>
+                  <div class="bb-sk-block" style="width:90%;height:13px;"></div>
+                </div>
+              </div>
+              <div class="bb-sk-comment-item">
+                <div class="bb-sk-block bb-sk-circle" style="width:32px;height:32px;"></div>
+                <div class="bb-sk-comment-body">
+                  <div class="bb-sk-block" style="width:38%;height:12px;"></div>
+                  <div class="bb-sk-block" style="width:82%;height:13px;"></div>
+                </div>
+              </div>
+              <div class="bb-sk-comment-item">
+                <div class="bb-sk-block bb-sk-circle" style="width:32px;height:32px;"></div>
+                <div class="bb-sk-comment-body">
+                  <div class="bb-sk-block" style="width:52%;height:12px;"></div>
+                  <div class="bb-sk-block" style="width:76%;height:13px;"></div>
+                </div>
+              </div>
+            </div>
+            <div class="bb-sk-editor-bar">
+              <div class="bb-sk-block bb-sk-circle" style="width:32px;height:32px;"></div>
+              <div class="bb-sk-block" style="flex:1;height:34px;border-radius:8px;"></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     const quarantinedBgPosts = [];
+
+    function makeStashedId(id) {
+      const idx = id.indexOf('_');
+      if (idx !== -1) {
+        return `${id.slice(0, idx + 1)}__bb_bg_${id.slice(idx + 1)}`;
+      }
+      return `__bb_bg_${id}`;
+    }
+
+    function escapeSelectorId(id) {
+      return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id.replace(/([^\w-])/g, '\\$1');
+    }
 
     function quarantineConflictingBackgroundPosts(postIds) {
       restoreQuarantinedBackgroundPosts({ syncComments: false, clearDialog: false });
@@ -2460,6 +2460,72 @@
   function initUnreadNotificationWall() {
     if (document.querySelector('.bb-unread-wall-pill')) return;
 
+    function buildWallSkeletonHTML() {
+      return `
+        <div class="bb-notice-dialog-skeleton" aria-busy="true">
+          <div class="bb-x-left">
+            <div class="bb-x-header">
+              <div class="bb-sk-block bb-sk-circle" style="width:42px;height:42px;"></div>
+              <div class="bb-x-author-meta" style="gap:7px;">
+                <div class="bb-sk-block" style="width:160px;height:14px;"></div>
+                <div class="bb-sk-block" style="width:105px;height:12px;"></div>
+              </div>
+              <div class="bb-sk-block bb-sk-pill" style="width:52px;height:20px;margin-left:auto;"></div>
+            </div>
+            <div class="bb-sk-lines">
+              <div class="bb-sk-block" style="width:94%;height:15px;"></div>
+              <div class="bb-sk-block" style="width:86%;height:15px;"></div>
+              <div class="bb-sk-block" style="width:72%;height:15px;"></div>
+              <div class="bb-sk-block" style="width:100%;height:180px;margin-top:6px;border-radius:12px;"></div>
+              <div class="bb-sk-block" style="width:62%;height:15px;"></div>
+            </div>
+          </div>
+          <div class="bb-x-right">
+            <div class="bb-x-comments-header">留言</div>
+            <div class="bb-sk-comments-list">
+              <div class="bb-sk-comment-item">
+                <div class="bb-sk-block bb-sk-circle" style="width:32px;height:32px;"></div>
+                <div class="bb-sk-comment-body">
+                  <div class="bb-sk-block" style="width:45%;height:12px;"></div>
+                  <div class="bb-sk-block" style="width:90%;height:13px;"></div>
+                </div>
+              </div>
+              <div class="bb-sk-comment-item">
+                <div class="bb-sk-block bb-sk-circle" style="width:32px;height:32px;"></div>
+                <div class="bb-sk-comment-body">
+                  <div class="bb-sk-block" style="width:38%;height:12px;"></div>
+                  <div class="bb-sk-block" style="width:82%;height:13px;"></div>
+                </div>
+              </div>
+              <div class="bb-sk-comment-item">
+                <div class="bb-sk-block bb-sk-circle" style="width:32px;height:32px;"></div>
+                <div class="bb-sk-comment-body">
+                  <div class="bb-sk-block" style="width:52%;height:12px;"></div>
+                  <div class="bb-sk-block" style="width:76%;height:13px;"></div>
+                </div>
+              </div>
+            </div>
+            <div class="bb-sk-editor-bar">
+              <div class="bb-sk-block bb-sk-circle" style="width:32px;height:32px;"></div>
+              <div class="bb-sk-block" style="flex:1;height:34px;border-radius:8px;"></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function makeWallStashedId(id, prefix = '__bb_bg_') {
+      const idx = id.indexOf('_');
+      if (idx !== -1) {
+        return `${id.slice(0, idx + 1)}${prefix}${id.slice(idx + 1)}`;
+      }
+      return `${prefix}${id}`;
+    }
+
+    function escapeWallSelectorId(id) {
+      return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id.replace(/([^\w-])/g, '\\$1');
+    }
+
     const NOTIFICATION_API_URL = 'https://api.gamer.com.tw/common/v1/navigation_notification.php?type=0';
     const ALL_NOTICES_URL = 'https://home.gamer.com.tw/notifylist.php?t=A';
     const ALLOWED_SWITCH_META = {
@@ -2699,7 +2765,7 @@
         const origId = el.id;
         if (!origId) continue;
         stashedIds.push({ el, id: origId });
-        el.id = makeStashedId(origId, prefix);
+        el.id = makeWallStashedId(origId, prefix);
       }
       for (const el of slot.bodyEl.querySelectorAll('[data-snb]')) {
         const origSnb = el.getAttribute('data-snb');
@@ -2739,7 +2805,7 @@
           entry.observer = null;
         }
         if (syncFromBodyEl && entry.commentDirty) {
-          const dialogPost = syncFromBodyEl.querySelector(`#${escapeSelectorId(entry.originalPostId)}`);
+          const dialogPost = syncFromBodyEl.querySelector(`#${escapeWallSelectorId(entry.originalPostId)}`);
           const dialogList = dialogPost?.querySelector('[id^="Commendlist_"]');
           if (dialogList) {
             pendingSyncs.push({
@@ -2794,7 +2860,7 @@
 
       for (const postId of slot.postIds) {
         if (!postId) continue;
-        const bgPost = center.querySelector(`section.c-section[id="${escapeSelectorId(postId)}"]`);
+        const bgPost = center.querySelector(`section.c-section[id="${escapeWallSelectorId(postId)}"]`);
         if (!bgPost) continue;
 
         const stashedIds = [];
@@ -2802,7 +2868,7 @@
           const origId = el.id;
           if (!origId) continue;
           stashedIds.push({ el, id: origId });
-          el.id = makeStashedId(origId, '__bb_bg_');
+          el.id = makeWallStashedId(origId, '__bb_bg_');
         }
 
         const stashedSnbs = [];
@@ -2822,7 +2888,7 @@
           observer: null
         };
 
-        const dialogPost = slot.bodyEl?.querySelector(`#${escapeSelectorId(postId)}`);
+        const dialogPost = slot.bodyEl?.querySelector(`#${escapeWallSelectorId(postId)}`);
         const dialogList = dialogPost?.querySelector('[id^="Commendlist_"]');
         if (dialogList) {
           const observer = new MutationObserver(() => {
@@ -2887,7 +2953,7 @@
 
     function focusCommentInSlot(slot, commentId) {
       if (!slot?.bodyEl || !commentId) return false;
-      const targetEl = slot.bodyEl.querySelector(`#Commendcontent_${escapeSelectorId(commentId)}`);
+      const targetEl = slot.bodyEl.querySelector(`#Commendcontent_${escapeWallSelectorId(commentId)}`);
       if (!targetEl) return false;
       targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       targetEl.classList.remove('bb-comment-highlight');
@@ -2928,7 +2994,7 @@
           const commentIds = slot.item.highlightCommentIds || [];
           let scrolledToComment = false;
           for (const cid of commentIds) {
-            const el = slot.bodyEl.querySelector(`#Commendcontent_${escapeSelectorId(cid)}`);
+            const el = slot.bodyEl.querySelector(`#Commendcontent_${escapeWallSelectorId(cid)}`);
             if (el) {
               el.classList.add('bb-comment-highlight');
               if (!scrolledToComment) {
@@ -3171,7 +3237,7 @@
               <button type="button" class="bb-modal-close" title="關閉 (Esc)" aria-label="關閉">✕</button>
             </div>
           </div>
-          <div class="bb-notice-dialog-body">${buildSplitSkeletonHTML()}</div>
+          <div class="bb-notice-dialog-body">${buildWallSkeletonHTML()}</div>
           <button type="button" class="bb-wall-peek-cover" aria-label="切換至此通知卡片">
             <span class="bb-wall-peek-label"></span>
           </button>
@@ -3305,7 +3371,7 @@
                 <button type="button" class="bb-modal-close" title="關閉 (Esc)" aria-label="關閉">✕</button>
               </div>
             </div>
-            <div class="bb-notice-dialog-body">${buildSplitSkeletonHTML()}</div>
+            <div class="bb-notice-dialog-body">${buildWallSkeletonHTML()}</div>
           </div>
         </div>
       `;
