@@ -2536,23 +2536,22 @@
       ForumCommentGp: { label: '留言獲推', tone: 'comment-gp' }
     };
 
-    // 1. Floating trigger pill (top-right, clears 44px .main-nav + 40px .BH-menuE)
+    // 1. Floating trigger pill (mirrors .bb-watch-new-pill language, top-right)
     const pillBtn = document.createElement('button');
     pillBtn.type = 'button';
     pillBtn.className = 'bb-unread-wall-pill';
     pillBtn.setAttribute('aria-label', '開啟未讀通知動態牆');
     pillBtn.innerHTML = `
       <span class="bb-unread-wall-pill-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
           <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
         </svg>
       </span>
-      <span class="bb-unread-wall-pill-text">未讀通知</span>
-      <span class="bb-unread-wall-pill-count"></span>
+      <span class="bb-unread-wall-pill-text"></span>
     `;
     document.body.appendChild(pillBtn);
-    const pillCountEl = pillBtn.querySelector('.bb-unread-wall-pill-count');
+    const pillTextEl = pillBtn.querySelector('.bb-unread-wall-pill-text');
 
     // 2. Wall backdrop & stage
     const backdrop = document.createElement('div');
@@ -2623,8 +2622,8 @@
         pillBtn.classList.remove('bb-visible');
         return;
       }
-      pillCountEl.textContent = state.countText;
-      pillBtn.setAttribute('aria-label', `開啟未讀通知動態牆（${state.countText} 則未讀）`);
+      pillTextEl.textContent = `有 ${state.countText} 則未讀通知`;
+      pillBtn.setAttribute('aria-label', `開啟未讀通知動態牆（有 ${state.countText} 則未讀通知）`);
       pillBtn.classList.toggle('bb-visible', !wallOpen);
     }
 
@@ -3120,6 +3119,7 @@
 
       slots.forEach((slot, idx) => {
         const isActive = idx === activeIndex;
+        slot.slotEl.classList.toggle('bb-wall-slot--active', isActive);
         slot.cardEl.classList.toggle('bb-wall-card--active', isActive);
         slot.cardEl.classList.toggle('bb-wall-card--prev', idx === activeIndex - 1);
         slot.cardEl.classList.toggle('bb-wall-card--next', idx === activeIndex + 1);
@@ -3146,20 +3146,18 @@
       if (activeIndex + 1 < slots.length) void ensureSlotLoaded(activeIndex + 1, sessionId);
     }
 
-    function buildNoticeStripEl(item, index) {
-      const strip = document.createElement('div');
-      strip.className = 'bb-wall-notice-strip';
+    function buildSideNoticeRailEl(item, index) {
+      const rail = document.createElement('aside');
+      rail.className = 'bb-wall-side-left';
+      rail.setAttribute('aria-label', '此樓層未讀通知來源');
 
-      const chipsWrap = document.createElement('div');
-      chipsWrap.className = 'bb-wall-notice-chips';
-
-      const MAX_VISIBLE_CHIPS = 3;
+      const MAX_VISIBLE_CHIPS = 4;
       const visibleEvents = item.events.slice(0, MAX_VISIBLE_CHIPS);
       const hiddenEvents = item.events.slice(MAX_VISIBLE_CHIPS);
 
       for (const ev of visibleEvents) {
         const isJumpable = Boolean(ev.commentId);
-        const chip = document.createElement(isJumpable ? 'button' : 'span');
+        const chip = document.createElement(isJumpable ? 'button' : 'div');
         if (isJumpable) chip.type = 'button';
         chip.className = `bb-wall-notice-chip bb-wall-tone-${ev.meta.tone}${isJumpable ? ' bb-wall-notice-chip--jump' : ''}`;
         chip.title = ev.message || ev.meta.label;
@@ -3185,27 +3183,25 @@
             }
           });
         }
-        chipsWrap.appendChild(chip);
+        rail.appendChild(chip);
       }
 
       if (hiddenEvents.length > 0) {
-        const moreChip = document.createElement('span');
+        const moreChip = document.createElement('div');
         moreChip.className = 'bb-wall-notice-chip bb-wall-tone-more';
         moreChip.textContent = `+${hiddenEvents.length} 則通知`;
         moreChip.title = hiddenEvents.map((e) => `[${e.meta.label}] ${e.message}`).join('\n');
-        chipsWrap.appendChild(moreChip);
+        rail.appendChild(moreChip);
       }
-
-      strip.appendChild(chipsWrap);
 
       if (item.latestDate) {
-        const dateEl = document.createElement('span');
+        const dateEl = document.createElement('div');
         dateEl.className = 'bb-wall-notice-date';
         dateEl.textContent = item.latestDate;
-        strip.appendChild(dateEl);
+        rail.appendChild(dateEl);
       }
 
-      return strip;
+      return rail;
     }
 
     function renderWallCards(mergedItems) {
@@ -3222,17 +3218,13 @@
         slotEl.className = 'bb-notice-wall-slot';
         slotEl.dataset.bbWallSlot = String(idx);
 
+        // Keep .bb-notice-dialog-card 100% identical to the existing quick-preview card
         const cardEl = document.createElement('div');
         cardEl.className = 'bb-notice-dialog-card bb-wall-card';
         cardEl.innerHTML = `
           <div class="bb-notice-dialog-header">
             <div class="bb-notice-dialog-title"></div>
             <div class="bb-notice-dialog-actions">
-              <div class="bb-wall-nav-group">
-                <span class="bb-wall-counter">${idx + 1} / ${total}</span>
-                <button type="button" class="bb-wall-nav-btn bb-wall-prev-btn" title="上一則通知 (↑)" aria-label="上一則通知">↑</button>
-                <button type="button" class="bb-wall-nav-btn bb-wall-next-btn" title="下一則通知 (↓)" aria-label="下一則通知">↓</button>
-              </div>
               <a class="bb-notice-dialog-ext" target="_blank" rel="noopener">新分頁開啟 ↗</a>
               <button type="button" class="bb-modal-close" title="關閉 (Esc)" aria-label="關閉">✕</button>
             </div>
@@ -3243,6 +3235,20 @@
           </button>
         `;
 
+        // Left external rail: merged notification tags & timestamp (outside card)
+        const leftRailEl = buildSideNoticeRailEl(item, idx);
+
+        // Right external rail: card index counter & prev/next controls (outside card)
+        const rightRailEl = document.createElement('div');
+        rightRailEl.className = 'bb-wall-side-right';
+        rightRailEl.innerHTML = `
+          <div class="bb-wall-nav-group">
+            <span class="bb-wall-counter">${idx + 1} / ${total}</span>
+            <button type="button" class="bb-wall-nav-btn bb-wall-prev-btn" title="上一則通知 (↑)" aria-label="上一則通知">↑</button>
+            <button type="button" class="bb-wall-nav-btn bb-wall-next-btn" title="下一則通知 (↓)" aria-label="下一則通知">↓</button>
+          </div>
+        `;
+
         const titleEl = cardEl.querySelector('.bb-notice-dialog-title');
         titleEl.textContent = item.fallbackTitle;
         titleEl.title = item.fallbackTitle;
@@ -3250,12 +3256,8 @@
         const extLinkEl = cardEl.querySelector('.bb-notice-dialog-ext');
         extLinkEl.href = item.openUrl;
 
-        const headerEl = cardEl.querySelector('.bb-notice-dialog-header');
-        const stripEl = buildNoticeStripEl(item, idx);
-        headerEl.insertAdjacentElement('afterend', stripEl);
-
-        const prevBtn = cardEl.querySelector('.bb-wall-prev-btn');
-        const nextBtn = cardEl.querySelector('.bb-wall-next-btn');
+        const prevBtn = rightRailEl.querySelector('.bb-wall-prev-btn');
+        const nextBtn = rightRailEl.querySelector('.bb-wall-next-btn');
         const closeBtn = cardEl.querySelector('.bb-modal-close');
         const peekCover = cardEl.querySelector('.bb-wall-peek-cover');
         const peekLabelEl = cardEl.querySelector('.bb-wall-peek-label');
@@ -3278,7 +3280,9 @@
           goToIndex(idx);
         });
 
+        slotEl.appendChild(leftRailEl);
         slotEl.appendChild(cardEl);
+        slotEl.appendChild(rightRailEl);
         frag.appendChild(slotEl);
 
         slots.push({
@@ -3458,12 +3462,12 @@
     let mousedownOutsideCard = false;
     backdrop.addEventListener('mousedown', (e) => {
       e.stopPropagation();
-      mousedownOutsideCard = !e.target.closest('.bb-notice-dialog-card');
+      mousedownOutsideCard = !e.target.closest('.bb-notice-dialog-card, .bb-wall-side-left, .bb-wall-side-right');
     });
 
     backdrop.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (mousedownOutsideCard && !e.target.closest('.bb-notice-dialog-card')) {
+      if (mousedownOutsideCard && !e.target.closest('.bb-notice-dialog-card, .bb-wall-side-left, .bb-wall-side-right')) {
         closeWall();
       }
       mousedownOutsideCard = false;

@@ -118,7 +118,7 @@ export async function run(ctx) {
       : false;
     return {
       visible: pill.classList.contains('bb-visible'),
-      countText: pill.querySelector('.bb-unread-wall-pill-count')?.textContent?.trim(),
+      pillText: pill.querySelector('.bb-unread-wall-pill-text')?.textContent?.trim(),
       pillRect: { top: Math.round(pr.top), right: Math.round(window.innerWidth - pr.right), w: Math.round(pr.width), h: Math.round(pr.height) },
       navBottom: nr ? Math.round(nr.bottom) : 0,
       menuBottom: mr ? Math.round(mr.bottom) : 0,
@@ -127,7 +127,7 @@ export async function run(ctx) {
   })()`);
 
   assert(pillGeo.visible, 'Pill becomes visible immediately when .notification-badge is shown');
-  assert(pillGeo.countText === '5', `Pill displays unread count "5" (got "${pillGeo.countText}")`);
+  assert(pillGeo.pillText === '有 5 則未讀通知', `Pill displays bubble text "有 5 則未讀通知" (got "${pillGeo.pillText}")`);
   assert(pillGeo.pillRect.top >= pillGeo.navBottom + 40, `Pill top (${pillGeo.pillRect.top}px) clears .main-nav + .BH-menuE`);
   assert(!pillGeo.overlapsQuicktool, 'Pill does not overlap .baha_quicktool');
   await screenshot('harness/.artifacts/wall_pill_visible.png');
@@ -289,7 +289,9 @@ export async function run(ctx) {
         hasSplitLeft: Boolean(c.querySelector('.bb-notice-dialog-body .bb-x-left')),
         hasSplitRight: Boolean(c.querySelector('.bb-notice-dialog-body .bb-x-right')),
         hasSkeleton: Boolean(c.querySelector('.bb-notice-dialog-skeleton')),
-        chipCount: c.querySelectorAll('.bb-wall-notice-chip').length,
+        cardHasInjectedStripOrNav: Boolean(c.querySelector('.bb-wall-notice-strip, .bb-wall-nav-group')),
+        chipCount: s.querySelectorAll('.bb-wall-side-left .bb-wall-notice-chip').length,
+        hasRightRail: Boolean(s.querySelector('.bb-wall-side-right .bb-wall-nav-group')),
         rect: { top: Math.round(r.top), bottom: Math.round(r.bottom), h: Math.round(r.height) }
       };
     });
@@ -312,7 +314,8 @@ export async function run(ctx) {
   assert(openState.wallOpen, 'Notification wall opened cleanly');
   assert(openState.slotCount === 3, `Deduplicated & filtered into exactly 3 independent cards (got ${openState.slotCount})`);
   assert(openState.cards[0].active && openState.cards[0].hasSplitLeft && openState.cards[0].hasSplitRight, 'Card 0 rendered real Co.php split-pane layout');
-  assert(openState.cards[0].chipCount === 3, `Card 0 merged 3 notification chips for same (bsn, sn) (got ${openState.cards[0].chipCount})`);
+  assert(!openState.cards[0].cardHasInjectedStripOrNav, 'Card 0 interior (.bb-notice-dialog-card) has ZERO injected strip or nav elements');
+  assert(openState.cards[0].chipCount === 3 && openState.cards[0].hasRightRail, `Card 0 external left/right rails rendered 3 merged chips + nav (got chips=${openState.cards[0].chipCount})`);
   assert(openState.cards[1].hasSplitLeft && !openState.cards[1].active, 'Card 1 lazily preloaded in background');
   assert(openState.cards[2].hasSkeleton, 'Card 2 stayed lazy (skeleton) while Card 0 is active');
   assert(openState.cards[1].rect.top < openState.viewportH && openState.cards[1].rect.top > openState.cards[0].rect.bottom, `Card 1 peeks cleanly at bottom (top=${openState.cards[1].rect.top}px < vh=${openState.viewportH}px)`);
