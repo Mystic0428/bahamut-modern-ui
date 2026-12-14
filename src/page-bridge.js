@@ -824,8 +824,44 @@
   window.addEventListener('bb:blk-block-back', (event) => {
     handleBlacklistBlockBack(event?.detail);
   });
-  window.addEventListener('bb:clear-notice-badge', () => {
+  let bbTopBarPort = null;
+  let bbTopBarPortPromise = null;
+
+  function ensureTopBarSyncPort() {
+    if (bbTopBarPort) return Promise.resolve(bbTopBarPort);
+    if (bbTopBarPortPromise) return bbTopBarPortPromise;
+    bbTopBarPortPromise = new Promise((resolve) => {
+      try {
+        const channel = new MessageChannel();
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        iframe.src = 'https://api.gamer.com.tw/worker/top_bar.html?v=2022111501';
+        iframe.onload = () => {
+          try {
+            iframe.contentWindow.postMessage('BahamutTopBarInit', 'https://api.gamer.com.tw', [channel.port2]);
+            bbTopBarPort = channel.port1;
+            channel.port1.onmessage = (ev) => {
+              if (ev?.data?.action === 'ping') {
+                channel.port1.postMessage({ action: 'pong', data: ev.data.data });
+              }
+            };
+            resolve(bbTopBarPort);
+          } catch (_) {
+            resolve(null);
+          }
+        };
+        iframe.onerror = () => resolve(null);
+        document.body.appendChild(iframe);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+    return bbTopBarPortPromise;
+  }
+
+  window.addEventListener('bb:clear-notice-badge', (event) => {
     try {
+      const shouldBroadcast = event?.detail?.broadcast !== false;
       const icon = document.querySelector('.main-nav .tool__icon.icon-notice');
       const parent = icon?.parentElement;
       const badge = parent?.querySelector('.notification-badge');
@@ -845,6 +881,15 @@
       }
       if (window.Bahamut && typeof window.Bahamut.NotificationNotice === 'function') {
         new window.Bahamut.NotificationNotice(0).titleNotice().faviconNotice();
+      }
+      // Broadcast light_0 to Bahamut's native SharedWorker so ALL other *.gamer.com.tw tabs clear their (N) title & red badge immediately
+      if (shouldBroadcast) {
+        ensureTopBarSyncPort().then((port) => {
+          if (!port) return;
+          try {
+            port.postMessage({ action: 'syncTab', data: { type: 'light_0' } });
+          } catch (_) {}
+        });
       }
     } catch (_) {}
   });

@@ -2595,6 +2595,7 @@
 
     const WALL_CACHE_KEY = 'bb_unread_wall_cache_v1';
     const WALL_CACHE_MAX_ITEMS = 10;
+    const wallSyncChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('bb-unread-wall-sync') : null;
     let wallOpen = false;
     let wallSessionId = 0;
     let items = [];
@@ -2739,7 +2740,26 @@
         cachedDismissed = false;
       }
       saveWallCache();
+      if (wallSyncChannel) {
+        try {
+          wallSyncChannel.postMessage({ type: 'wall-synced', items: cachedWallItems });
+        } catch (_) {}
+      }
       return cachedWallItems;
+    }
+
+    if (wallSyncChannel) {
+      wallSyncChannel.addEventListener('message', (event) => {
+        const msg = event?.data;
+        if (!msg || msg.type !== 'wall-synced') return;
+        if (Array.isArray(msg.items) && msg.items.length > 0) {
+          cachedWallItems = msg.items.slice(0, WALL_CACHE_MAX_ITEMS);
+          cachedLastIndex = 0;
+          saveWallCache();
+        }
+        window.dispatchEvent(new CustomEvent('bb:clear-notice-badge', { detail: { broadcast: false } }));
+        syncPillVisibility();
+      });
     }
 
     function inferSwitchNameFromNativeItem(li, url, msgText) {
@@ -3599,7 +3619,7 @@
         if (badgeState.hasUnread) {
           consumedBadgeSignature = badgeState.signature;
         }
-        window.dispatchEvent(new CustomEvent('bb:clear-notice-badge'));
+        window.dispatchEvent(new CustomEvent('bb:clear-notice-badge', { detail: { broadcast: true } }));
 
         const rawList = extractNotificationList(payload);
         const merged = parseAndMergeNotifications(rawList);
