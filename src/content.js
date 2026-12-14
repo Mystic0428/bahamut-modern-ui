@@ -2594,6 +2594,7 @@
     });
 
     const WALL_CACHE_KEY = 'bb_unread_wall_cache_v1';
+    const WALL_CACHE_MAX_ITEMS = 10;
     let wallOpen = false;
     let wallSessionId = 0;
     let items = [];
@@ -2719,12 +2720,116 @@
       syncPillVisibility();
     }
 
+    function mergeIntoRecentCache(newItems, { resetDismissed = true } = {}) {
+      if (!Array.isArray(newItems) || newItems.length === 0) return cachedWallItems;
+      const byKey = new Map();
+      for (const item of newItems) {
+        if (item?.key && !byKey.has(item.key)) {
+          byKey.set(item.key, item);
+        }
+      }
+      for (const oldItem of cachedWallItems) {
+        if (oldItem?.key && !byKey.has(oldItem.key)) {
+          byKey.set(oldItem.key, oldItem);
+        }
+      }
+      cachedWallItems = Array.from(byKey.values()).slice(0, WALL_CACHE_MAX_ITEMS);
+      cachedLastIndex = 0;
+      if (resetDismissed) {
+        cachedDismissed = false;
+      }
+      saveWallCache();
+      return cachedWallItems;
+    }
+
+    function inferSwitchNameFromNativeItem(li, url, msgText) {
+      const btnName = li.querySelector('button[data-notification-name]')?.getAttribute('data-notification-name');
+      if (btnName && Object.prototype.hasOwnProperty.call(ALLOWED_SWITCH_META, btnName)) {
+        return btnName;
+      }
+      if (/回覆了你的留言|回覆.*留言/.test(msgText)) return 'ForumCommentReply';
+      if (/提到了你|提及|標記/.test(msgText)) return 'ForumCommentTag';
+      if (/推了.*留言|留言.*推/.test(msgText)) return 'ForumCommentGp';
+      if (/獲得.*推/.test(msgText)) return 'ForumGp';
+      if (/留言/.test(msgText) || /#comment\d+|#Commendlist_/i.test(url)) return 'ForumComment';
+      return '';
+    }
+
+    function syncCacheFromNativeNotificationTab() {
+      const listEl = document.querySelector('#notificationTab ul');
+      if (!listEl) return;
+      const liNodes = Array.from(listEl.querySelectorAll(':scope > li.member-service__item')).slice(0, 15);
+      if (liNodes.length === 0) return;
+
+      const rawFromDom = [];
+      let hasNewDomItem = false;
+      for (const li of liNodes) {
+        const link = li.querySelector('a.member-service__content[href]');
+        const url = link?.getAttribute('href') || '';
+        if (!url) continue;
+        const msgText = (li.querySelector('.member-service__msg')?.textContent || '').replace(/\s+/g, ' ').trim();
+        const dateText = (li.querySelector('.member-service__time')?.textContent || '').trim();
+        const switchName = inferSwitchNameFromNativeItem(li, url, msgText);
+        if (!switchName) continue;
+        const isNew = li.classList.contains('new-message');
+        if (isNew) hasNewDomItem = true;
+        rawFromDom.push({
+          new: isNew,
+          url,
+          message: msgText,
+          date: dateText,
+          switch: { name: switchName }
+        });
+      }
+
+      const parsed = parseAndMergeNotifications(rawFromDom, { onlyNew: false });
+      if (parsed.length === 0) return;
+
+      const prevTopKey = cachedWallItems[0]?.key || '';
+      const nextItems = parsed.slice(0, WALL_CACHE_MAX_ITEMS);
+      const changed =
+        nextItems.length !== cachedWallItems.length ||
+        nextItems[0]?.key !== prevTopKey ||
+        nextItems[0]?.latestDate !== cachedWallItems[0]?.latestDate;
+
+      if (!changed) return;
+
+      // Keep recent cache synced with native dropdown's newest items
+      cachedWallItems = nextItems;
+      cachedLastIndex = 0;
+      if (hasNewDomItem) {
+        cachedDismissed = false;
+      }
+      saveWallCache();
+      syncPillVisibility();
+    }
+
+    let noticeTabObserver = null;
+    let observedNoticeTabEl = null;
+
+    function attachNativeNoticeTabObserver() {
+      const tabEl = document.querySelector('#notificationTab');
+      if (tabEl && tabEl !== observedNoticeTabEl) {
+        if (noticeTabObserver) noticeTabObserver.disconnect();
+        observedNoticeTabEl = tabEl;
+        noticeTabObserver = new MutationObserver(() => {
+          syncCacheFromNativeNotificationTab();
+        });
+        noticeTabObserver.observe(tabEl, { childList: true, subtree: true });
+        syncCacheFromNativeNotificationTab();
+      }
+    }
+
     attachBadgeObserver();
+    attachNativeNoticeTabObserver();
     const navEl = document.querySelector('.main-nav');
     if (navEl) {
       const navObserver = new MutationObserver(() => {
         if (!observedBadgeEl || !observedBadgeEl.isConnected) {
           attachBadgeObserver();
+        }
+        if (!observedNoticeTabEl || !observedNoticeTabEl.isConnected) {
+          attachNativeNoticeTabObserver();
         }
       });
       navObserver.observe(navEl, { childList: true, subtree: true });
@@ -2746,11 +2851,11 @@
       return [];
     }
 
-    function parseAndMergeNotifications(rawList) {
+    function parseAndMergeNotifications(rawList, { onlyNew = true } = {}) {
       const byFloorKey = new Map();
 
       for (const item of rawList) {
-        if (!item || item.new !== true) continue;
+        if (!item || (onlyNew && item.new !== true)) continue;
         const switchName = item?.switch?.name;
         if (!switchName || !Object.prototype.hasOwnProperty.call(ALLOWED_SWITCH_META, switchName)) {
           continue;
@@ -3508,11 +3613,8 @@
           return;
         }
 
-        cachedWallItems = merged;
-        cachedLastIndex = 0;
-        cachedDismissed = false;
-        saveWallCache();
-        renderWallCards(merged, { initialIndex: 0 });
+        const combined = mergeIntoRecentCache(merged, { resetDismissed: true });
+        renderWallCards(combined, { initialIndex: 0 });
       } catch (err) {
         if (sessionId !== wallSessionId || !wallOpen) return;
         renderStatusCard({

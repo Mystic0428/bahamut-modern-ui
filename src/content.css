@@ -3091,7 +3091,7 @@ html[data-theme="dark"] .bb-watch-status {
   position: fixed;
   top: 96px;
   right: 20px;
-  z-index: 905;
+  z-index: 90;
   display: inline-flex;
   align-items: center;
   gap: 9px;

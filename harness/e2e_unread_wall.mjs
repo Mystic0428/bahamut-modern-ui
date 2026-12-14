@@ -120,6 +120,8 @@ export async function run(ctx) {
       visible: pill.classList.contains('bb-visible'),
       pillText: pill.querySelector('.bb-unread-wall-pill-text')?.textContent?.trim(),
       pillRect: { top: Math.round(pr.top), right: Math.round(window.innerWidth - pr.right), w: Math.round(pr.width), h: Math.round(pr.height) },
+      pillZ: Number(getComputedStyle(pill).zIndex) || 0,
+      navZ: nav ? Number(getComputedStyle(nav).zIndex) || 0 : 100,
       navBottom: nr ? Math.round(nr.bottom) : 0,
       menuBottom: mr ? Math.round(mr.bottom) : 0,
       overlapsQuicktool
@@ -129,6 +131,7 @@ export async function run(ctx) {
   assert(pillGeo.visible, 'Pill becomes visible immediately when .notification-badge is shown');
   assert(pillGeo.pillText === '有 5 則未讀通知', `Pill displays bubble text "有 5 則未讀通知" (got "${pillGeo.pillText}")`);
   assert(pillGeo.pillRect.top >= pillGeo.navBottom + 40, `Pill top (${pillGeo.pillRect.top}px) clears .main-nav + .BH-menuE`);
+  assert(pillGeo.pillZ < pillGeo.navZ, `Pill z-index (${pillGeo.pillZ}) stays below .main-nav (${pillGeo.navZ}) so native notice popover is never covered`);
   assert(!pillGeo.overlapsQuicktool, 'Pill does not overlap .baha_quicktool');
   // Check pill color matches .bb-quick-reply-btn in both light and dark modes
   const lightColorCheck = await evalJs(`(() => {
@@ -519,6 +522,49 @@ export async function run(ctx) {
   await sleep(200);
   const pillDismissed = await evalJs(`!document.querySelector('.bb-unread-wall-pill').classList.contains('bb-visible')`);
   assert(pillDismissed, 'Clicking × dismissed the recent pill cleanly');
+
+  // Native #notificationTab update syncs newest items into recent pill cache
+  await evalJs(`(() => {
+    let tab = document.querySelector('#notificationTab');
+    if (!tab) {
+      tab = document.createElement('div');
+      tab.id = 'notificationTab';
+      tab.innerHTML = '<ul></ul>';
+      document.querySelector('.main-nav')?.appendChild(tab);
+    }
+    const ul = tab.querySelector('ul') || tab.appendChild(document.createElement('ul'));
+    ul.innerHTML = \`
+      <li class="member-service__item new-message">
+        <div class="member-service__toolbar">
+          <button data-notification-name="ForumComment" type="button" class="tool__icon icon-volume"></button>
+        </div>
+        <a href="https://forum.gamer.com.tw/Co.php?bsn=${bsn}&sn=${sn2}" class="member-service__content">
+          <div class="member-service__inner"><p class="member-service__msg">最新通知留言</p><time class="member-service__time">1 分鐘前</time></div>
+        </a>
+      </li>
+      <li class="member-service__item">
+        <div class="member-service__toolbar">
+          <button data-notification-name="ForumGp" type="button" class="tool__icon icon-volume"></button>
+        </div>
+        <a href="https://forum.gamer.com.tw/Co.php?bsn=${bsn}&sn=${sn1}" class="member-service__content">
+          <div class="member-service__inner"><p class="member-service__msg">較舊的推文通知</p><time class="member-service__time">18 分前</time></div>
+        </a>
+      </li>
+    \`;
+  })()`);
+  await sleep(200);
+  const syncedFromNative = await evalJs(`(() => {
+    const p = document.querySelector('.bb-unread-wall-pill');
+    return {
+      visible: p.classList.contains('bb-visible'),
+      recentMode: p.classList.contains('bb-unread-wall-pill--recent'),
+      text: p.querySelector('.bb-unread-wall-pill-text')?.textContent?.trim()
+    };
+  })()`);
+  assert(
+    syncedFromNative.visible && syncedFromNative.recentMode && syncedFromNative.text === '最近通知 (1/2)',
+    `Native #notificationTab update synced recent pill to "最近通知 (1/2)" (got ${JSON.stringify(syncedFromNative)})`
+  );
 
   // -------------------------------------------------------
   // 9. Empty state check (API returns only excluded / read items)
