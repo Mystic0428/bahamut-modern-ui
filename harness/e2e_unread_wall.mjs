@@ -326,6 +326,8 @@ export async function run(ctx) {
     const expectedW = Math.round(Math.min(1180, window.innerWidth - 48));
     const expectedH = Math.round(Math.min(window.innerHeight * 0.84, 800, window.innerHeight - 48));
     const bgPost1Stashed = Boolean(document.querySelector('.main-container__center section.c-section[id="post___bb_bg_${sn1}"]'));
+    const nativeBadge = document.querySelector('.main-nav .tool__icon.icon-notice ~ .notification-badge');
+    const nativeBadgeCleared = Boolean(nativeBadge && getComputedStyle(nativeBadge).display === 'none' && nativeBadge.textContent.trim() === '0');
     return {
       wallOpen: wall.classList.contains('bb-open'),
       slotCount: slots.length,
@@ -336,7 +338,8 @@ export async function run(ctx) {
       refH: refRect ? Math.round(refRect.height) : null,
       viewportW: window.innerWidth,
       viewportH: window.innerHeight,
-      bgPost1Stashed
+      bgPost1Stashed,
+      nativeBadgeCleared
     };
   })()`);
 
@@ -353,6 +356,7 @@ export async function run(ctx) {
   assert(openState.cards[2].hasSkeleton, 'Card 2 stayed lazy (skeleton) while Card 0 is active');
   assert(openState.cards[1].rect.top < openState.viewportH && openState.cards[1].rect.top > openState.cards[0].rect.bottom, `Card 1 peeks cleanly at bottom (top=${openState.cards[1].rect.top}px < vh=${openState.viewportH}px)`);
   assert(openState.bgPost1Stashed, 'Conflicting background post ID was quarantined while Card 0 is active');
+  assert(openState.nativeBadgeCleared, 'Native topbar notification red badge cleared immediately after API fetch');
 
   const dupsCard0 = await countDuplicateForumIds();
   assert(dupsCard0.length === 0, `Zero duplicate DOM IDs when Card 0 is active (got ${JSON.stringify(dupsCard0)})`);

@@ -3490,10 +3490,11 @@
         const payload = await res.json();
         if (sessionId !== wallSessionId || !wallOpen) return;
 
-        // API call marks Bahamut's server-side unread bell as read; remember signature so pill switches to subtle recent mode until next new badge update
+        // API call marks Bahamut's server-side unread bell as read; immediately sync native red badge + tab title/favicon
         if (badgeState.hasUnread) {
           consumedBadgeSignature = badgeState.signature;
         }
+        window.dispatchEvent(new CustomEvent('bb:clear-notice-badge'));
 
         const rawList = extractNotificationList(payload);
         const merged = parseAndMergeNotifications(rawList);

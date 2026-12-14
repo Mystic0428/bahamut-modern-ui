@@ -824,6 +824,30 @@
   window.addEventListener('bb:blk-block-back', (event) => {
     handleBlacklistBlockBack(event?.detail);
   });
+  window.addEventListener('bb:clear-notice-badge', () => {
+    try {
+      const icon = document.querySelector('.main-nav .tool__icon.icon-notice');
+      const parent = icon?.parentElement;
+      const badge = parent?.querySelector('.notification-badge');
+      const subBadge = parent?.querySelector('.subscription-badge');
+      const popoverBadges = document.querySelectorAll('.notice-popover .notification-badge');
+      if (badge) {
+        badge.style.display = 'none';
+        badge.textContent = '0';
+        badge.setAttribute('value', '0');
+      }
+      if (popoverBadges[0]) {
+        popoverBadges[0].style.display = 'none';
+        popoverBadges[0].textContent = '0';
+      }
+      if (subBadge && popoverBadges[1] && Number(popoverBadges[1].textContent) > 0) {
+        subBadge.style.display = '';
+      }
+      if (window.Bahamut && typeof window.Bahamut.NotificationNotice === 'function') {
+        new window.Bahamut.NotificationNotice(0).titleNotice().faviconNotice();
+      }
+    } catch (_) {}
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initPageBridge, { once: true });
