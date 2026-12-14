@@ -44,3 +44,4 @@ Every AI agent working in this repository **must** follow these universal engine
 ## 6. Single Source of Truth & Branch Discipline
 - Avoid duplicating metadata (such as version numbers) across HTML/JS when `chrome.runtime.getManifest()` provides it at runtime.
 - Never commit unverified changes directly to `master`/`main`; develop on a feature branch and keep commits clean (do not commit `harness/.artifacts/`).
+- **Autonomous local commits**: After finishing and verifying changes on a feature branch, commit them locally on the current feature branch automatically with a clear commit message — do **not** stop to ask the user whether to commit (only ask before pushing to remote or merging into `master`/`main`).
