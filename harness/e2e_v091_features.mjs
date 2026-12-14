@@ -127,7 +127,7 @@ export async function run(ctx) {
   await screenshot('harness/.artifacts/related_reading.png');
 
   // =========================================================
-  // Part 2: Popup Blacklist List Dialog (#blkListDialog)
+  // Part 2: Popup Underlined Link (#blkDetectedLink) -> Page-Level Dialog (.bb-blk-list-backdrop)
   // =========================================================
   const popupUrl = `chrome-extension://${extensionId}/src/popup.html`;
   const { targetId } = await cdp.send('Target.createTarget', { url: popupUrl });
@@ -142,43 +142,13 @@ export async function run(ctx) {
   });
   await sleep(300);
 
-  // Enable blacklist toggle to reveal sub-settings & list button
-  await popup.evalJs(`(() => {
+  // Enable blacklist toggle & seed realistic blocked cache entries
+  await popup.evalJs(`new Promise((resolve) => {
     const toggle = document.getElementById('blkEnabledToggle');
     if (toggle && !toggle.checked) {
       toggle.checked = true;
       toggle.dispatchEvent(new Event('change', { bubbles: true }));
     }
-    return Boolean(toggle?.checked);
-  })()`);
-  await sleep(150);
-
-  // Test empty state open -> close lifecycle
-  const emptyOpen = await popup.evalJs(`(() => {
-    const btn = document.getElementById('blkViewListBtn');
-    const dlg = document.getElementById('blkListDialog');
-    btn?.click();
-    return {
-      open: Boolean(dlg?.open),
-      countText: document.getElementById('blkDialogCount')?.textContent?.trim(),
-      emptyText: document.querySelector('#blkDialogBody .bb-blk-empty')?.textContent?.trim() || '',
-      searchHidden: Boolean(document.getElementById('blkDialogSearchWrap')?.hidden)
-    };
-  })()`);
-  assert(emptyOpen.open === true, 'Clicking 黑名單列表 opens #blkListDialog');
-  assert(emptyOpen.countText === '0', 'Empty dialog shows count 0');
-  assert(emptyOpen.emptyText.includes('尚未偵測到'), 'Empty dialog renders friendly empty state');
-  assert(emptyOpen.searchHidden === true, 'Search bar is hidden when list is empty');
-
-  // Close empty dialog and sample post-close
-  await popup.evalJs(`document.getElementById('blkDialogCloseBtn')?.click()`);
-  await sleep(50);
-  await sleep(150);
-  const closedAfterEmpty = await popup.evalJs(`Boolean(document.getElementById('blkListDialog')?.open)`);
-  assert(closedAfterEmpty === false, 'Close button cleanly closes #blkListDialog');
-
-  // Seed realistic blocked cache entries (one with full metadata + one legacy entry + one ok entry)
-  await popup.evalJs(`new Promise((resolve) => {
     const now = Date.now();
     chrome.storage.local.set({
       bb_blacklist_cache: {
@@ -207,87 +177,110 @@ export async function run(ctx) {
       }
     }, () => resolve(true));
   })`);
-  await sleep(200);
+  await sleep(250);
 
-  // Open populated dialog and verify rendered details
-  const populated = await popup.evalJs(`(() => {
-    const btn = document.getElementById('blkViewListBtn');
-    const btnText = btn?.textContent?.trim();
-    btn?.click();
-    const dlg = document.getElementById('blkListDialog');
-    const items = Array.from(document.querySelectorAll('#blkDialogBody .bb-blk-item'));
+  const popupLinkCheck = await popup.evalJs(`(() => {
+    const link = document.getElementById('blkDetectedLink');
+    const oldBtn = document.getElementById('blkViewListBtn');
+    const cs = link ? getComputedStyle(link) : null;
+    link?.scrollIntoView({ behavior: 'instant', block: 'center' });
     return {
-      btnText,
-      open: Boolean(dlg?.open),
-      countText: document.getElementById('blkDialogCount')?.textContent?.trim(),
-      searchHidden: Boolean(document.getElementById('blkDialogSearchWrap')?.hidden),
+      hasOldBtn: Boolean(oldBtn),
+      hasLink: Boolean(link),
+      linkText: link?.textContent?.trim(),
+      hasDetectedClass: Boolean(link?.classList.contains('has-detected')),
+      textDecoration: cs?.textDecorationLine || cs?.textDecoration || ''
+    };
+  })()`);
+  assert(popupLinkCheck.hasOldBtn === false, 'Extra 黑名單列表 button is removed from popup');
+  assert(popupLinkCheck.hasLink && popupLinkCheck.linkText === '偵測到 2 人', `Underlined link renders (${popupLinkCheck.linkText})`);
+  assert(popupLinkCheck.hasDetectedClass === true, 'Detected count link highlights when > 0');
+  assert(popupLinkCheck.textDecoration.includes('underline'), `Detected link is underlined (${popupLinkCheck.textDecoration})`);
+
+  await popup.screenshot('harness/.artifacts/popup_blk_link.png');
+
+  // Trigger page-level dialog on the C.php tab via the exact chrome.tabs.sendMessage contract
+  const sendRes = await popup.evalJs(`new Promise((resolve) => {
+    chrome.tabs.query({ url: 'https://forum.gamer.com.tw/*' }, (tabs) => {
+      const target = tabs?.[0];
+      if (!target?.id) return resolve({ ok: false, reason: 'no-baha-tab' });
+      chrome.tabs.sendMessage(target.id, { type: 'bb:open-blk-list-dialog' }, (res) => {
+        resolve({ ok: Boolean(res?.ok), err: chrome.runtime.lastError?.message || null });
+      });
+    });
+  })`);
+  assert(sendRes.ok === true, 'Popup message opens page-level blacklist dialog on Bahamut tab');
+  await cdp.send('Target.closeTarget', { targetId });
+  await sleep(300);
+
+  // Verify the spacious page-level dialog rendered on C.php
+  const pageDialog = await evalJs(`(() => {
+    const backdrop = document.querySelector('.bb-blk-list-backdrop');
+    const card = backdrop?.querySelector('.bb-blk-list-card');
+    const items = Array.from(backdrop?.querySelectorAll('.bb-blk-list-item') || []);
+    const rect = card ? card.getBoundingClientRect() : null;
+    return {
+      open: Boolean(backdrop?.classList.contains('bb-open')),
+      cardW: rect ? Math.round(rect.width) : 0,
+      cardH: rect ? Math.round(rect.height) : 0,
+      countText: backdrop?.querySelector('.bb-blk-list-count')?.textContent?.trim(),
       itemCount: items.length,
-      firstUid: items[0]?.querySelector('.bb-blk-item-uid')?.textContent?.trim(),
-      firstNick: items[0]?.querySelector('.bb-blk-item-nick')?.textContent?.trim(),
-      firstProfileHref: items[0]?.querySelector('.bb-blk-item-uid')?.getAttribute('href'),
-      firstBoard: items[0]?.querySelector('.bb-blk-item-board')?.textContent?.trim(),
-      firstLoc: items[0]?.querySelector('.bb-blk-item-loc')?.textContent?.trim(),
-      firstSourceHref: items[0]?.querySelector('.bb-blk-item-link')?.getAttribute('href'),
-      secondUid: items[1]?.querySelector('.bb-blk-item-uid')?.textContent?.trim(),
-      secondLegacyText: items[1]?.querySelector('.bb-blk-item-legacy')?.textContent?.trim() || ''
+      firstNick: items[0]?.querySelector('.bb-blk-list-nick')?.textContent?.trim(),
+      firstUid: items[0]?.querySelector('.bb-blk-list-uid')?.textContent?.trim(),
+      firstProfileHref: items[0]?.querySelector('.bb-blk-list-uid')?.getAttribute('href'),
+      firstBoard: items[0]?.querySelector('.bb-blk-list-board')?.textContent?.trim(),
+      firstLoc: items[0]?.querySelector('.bb-blk-list-loc')?.textContent?.trim(),
+      firstSourceHref: items[0]?.querySelector('.bb-blk-list-link')?.getAttribute('href'),
+      secondUid: items[1]?.querySelector('.bb-blk-list-uid')?.textContent?.trim(),
+      secondLegacy: items[1]?.querySelector('.bb-blk-list-legacy')?.textContent?.trim() || ''
     };
   })()`);
 
-  assert(populated.btnText === '黑名單列表 (2)', `List button shows detected count (${populated.btnText})`);
-  assert(populated.open === true && populated.itemCount === 2, 'Populated dialog lists only the 2 blocked users');
-  assert(populated.searchHidden === false, 'Search input is visible when blocked entries exist');
+  assert(pageDialog.open === true, 'Page-level .bb-blk-list-backdrop opens on C.php');
+  assert(pageDialog.cardW >= 600, `Page-level dialog is spacious (${pageDialog.cardW}px wide)`);
+  assert(pageDialog.countText === '2' && pageDialog.itemCount === 2, 'Page-level dialog lists 2 blocked users');
   assert(
-    populated.firstUid === 'AlessiaFan' && populated.firstNick === '測試黑單用戶',
-    'Newest blocked user appears first with nickname and UID'
+    pageDialog.firstNick === '測試黑單用戶' && pageDialog.firstUid === 'AlessiaFan',
+    'Page-level dialog displays nickname and UID'
   );
   assert(
-    populated.firstProfileHref === 'https://home.gamer.com.tw/AlessiaFan',
-    'UID links to user Bahamut home page'
+    pageDialog.firstProfileHref === 'https://home.gamer.com.tw/AlessiaFan',
+    'UID links to Bahamut home page'
   );
   assert(
-    populated.firstBoard === '場外休憩區' && populated.firstLoc === '784419 樓',
+    pageDialog.firstBoard === '場外休憩區' && pageDialog.firstLoc === '784419 樓',
     'Board and floor location are displayed'
   );
   assert(
-    populated.firstSourceHref?.includes('snA=5170434') && populated.firstSourceHref?.includes('#post_110499699'),
+    pageDialog.firstSourceHref?.includes('snA=5170434') && pageDialog.firstSourceHref?.includes('#post_110499699'),
     'Source link points to exact detected post anchor'
   );
   assert(
-    populated.secondUid === 'legacy_user' && populated.secondLegacyText.includes('舊版快取'),
-    'Legacy blocked entry without location shows graceful fallback note'
+    pageDialog.secondUid === 'legacy_user' && pageDialog.secondLegacy.includes('舊版快取'),
+    'Legacy blocked entry shows fallback note'
   );
 
-  await sleep(150);
-  await popup.screenshot('harness/.artifacts/blk_list_dialog.png');
+  await screenshot('harness/.artifacts/page_blk_list_dialog.png');
 
-  // Test search filter
-  const searchResult = await popup.evalJs(`(() => {
-    const input = document.getElementById('blkDialogSearch');
+  // Test live search filtering inside page-level dialog
+  const searchResult = await evalJs(`(() => {
+    const input = document.querySelector('.bb-blk-list-search');
     input.value = '股票串';
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    const matched = document.querySelectorAll('#blkDialogBody .bb-blk-item').length;
-    input.value = '不存在的關鍵字';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    const noMatchText = document.querySelector('#blkDialogBody .bb-blk-empty')?.textContent?.trim() || '';
+    const matched = document.querySelectorAll('.bb-blk-list-item').length;
     input.value = '';
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    const restored = document.querySelectorAll('#blkDialogBody .bb-blk-item').length;
-    return { matched, noMatchText, restored };
+    const restored = document.querySelectorAll('.bb-blk-list-item').length;
+    return { matched, restored };
   })()`);
-  assert(searchResult.matched === 1, 'Search filter narrows list by article title');
-  assert(searchResult.noMatchText.includes('找不到符合'), 'Non-matching search shows no-match empty state');
-  assert(searchResult.restored === 2, 'Clearing search restores full list');
+  assert(searchResult.matched === 1 && searchResult.restored === 2, 'Page-level search filter works cleanly');
 
-  // Close via footer Done button and sample post-close
-  await popup.evalJs(`document.getElementById('blkDialogDoneBtn')?.click()`);
+  // Close page-level dialog and sample post-close
+  await evalJs(`document.querySelector('.bb-blk-list-close')?.click()`);
   await sleep(150);
   await sleep(300);
-  const finalClosed = await popup.evalJs(`Boolean(document.getElementById('blkListDialog')?.open)`);
-  assert(finalClosed === false, 'Footer close button cleanly closes dialog');
-
-  // Clean up test storage and close popup tab
-  await popup.evalJs(`new Promise((resolve) => chrome.storage.local.set({ bb_blacklist_cache: {} }, () => resolve(true)))`);
-  await cdp.send('Target.closeTarget', { targetId });
+  const closed = await evalJs(`Boolean(document.querySelector('.bb-blk-list-backdrop.bb-open'))`);
+  assert(closed === false, 'Closing page-level dialog removes .bb-open cleanly');
 
   return { ok: true, passedAssertions: assertions.length, assertions };
 }

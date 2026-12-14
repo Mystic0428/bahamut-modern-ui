@@ -392,7 +392,8 @@ body {
 
 .bb-blk-cache-bar {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
   padding: 10px 14px;
   background: var(--bb-surface-subtle);
@@ -402,17 +403,9 @@ body {
 .bb-blk-cache-meta {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
   min-width: 0;
   flex-wrap: wrap;
-}
-
-.bb-blk-cache-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
 }
 
 .bb-blk-cache-count {
@@ -421,30 +414,44 @@ body {
   white-space: nowrap;
 }
 
+.bb-blk-detected-link {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  color: var(--bb-text-muted);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  transition: color 0.14s ease;
+}
+
+.bb-blk-detected-link.has-detected {
+  color: #ef4444;
+}
+
+.bb-blk-detected-link:hover {
+  color: var(--bb-accent);
+}
+
+.bb-blk-detected-link.has-detected:hover {
+  color: #dc2626;
+}
+
+.bb-blk-detected-link:focus-visible {
+  outline: 2px solid var(--bb-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
 .bb-blk-cache-status {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--bb-accent);
   white-space: nowrap;
-}
-
-.bb-btn-accent {
-  flex-shrink: 0;
-  padding: 5px 11px;
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  border-radius: 999px;
-  background: rgba(239, 68, 68, 0.1);
-  color: #ef4444;
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
-}
-
-.bb-btn-accent:hover {
-  border-color: rgba(239, 68, 68, 0.65);
-  background: rgba(239, 68, 68, 0.18);
 }
 
 .bb-btn-secondary {

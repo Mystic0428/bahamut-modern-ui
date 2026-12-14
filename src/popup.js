@@ -28,9 +28,9 @@ const blkAutoBlockToggle = document.getElementById('blkAutoBlockToggle');
 const blkCacheHoursSelect = document.getElementById('blkCacheHoursSelect');
 const blkIntervalSelect = document.getElementById('blkIntervalSelect');
 const blkDebugToggle = document.getElementById('blkDebugToggle');
-const blkCacheCount = document.getElementById('blkCacheCount');
+const blkTotalCount = document.getElementById('blkTotalCount');
+const blkDetectedLink = document.getElementById('blkDetectedLink');
 const blkCacheStatus = document.getElementById('blkCacheStatus');
-const blkViewListBtn = document.getElementById('blkViewListBtn');
 const blkClearCacheBtn = document.getElementById('blkClearCacheBtn');
 
 // Blacklist list dialog controls
@@ -81,11 +81,12 @@ function renderCacheCount(cacheObj) {
   const entries = Object.values(blkCacheSnapshot);
   const total = entries.length;
   const blocked = entries.filter((entry) => entry?.s === 'blocked').length;
-  if (blkCacheCount) {
-    blkCacheCount.textContent = `已快取 ${total} 人（偵測到 ${blocked} 人）`;
+  if (blkTotalCount) {
+    blkTotalCount.textContent = String(total);
   }
-  if (blkViewListBtn) {
-    blkViewListBtn.textContent = blocked > 0 ? `黑名單列表 (${blocked})` : '黑名單列表';
+  if (blkDetectedLink) {
+    blkDetectedLink.textContent = `偵測到 ${blocked} 人`;
+    blkDetectedLink.classList.toggle('has-detected', blocked > 0);
   }
   if (blkListDialog?.open) {
     renderBlacklistDialog();
@@ -385,7 +386,17 @@ blkDebugToggle?.addEventListener('change', () => {
   saveBlacklistSettings({ debug: blkDebugToggle.checked });
 });
 
-blkViewListBtn?.addEventListener('click', () => {
+blkDetectedLink?.addEventListener('click', async () => {
+  const tab = await getActiveBahamutTab();
+  if (tab?.id) {
+    try {
+      const res = await chrome.tabs.sendMessage(tab.id, { type: 'bb:open-blk-list-dialog' });
+      if (res?.ok) {
+        window.close();
+        return;
+      }
+    } catch (_) {}
+  }
   openBlacklistDialog();
 });
 

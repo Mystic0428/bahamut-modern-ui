@@ -155,13 +155,10 @@
 
           <div class="bb-blk-cache-bar">
             <div class="bb-blk-cache-meta">
-              <span class="bb-blk-cache-count" id="blkCacheCount">已快取 0 人（偵測到 0 人）</span>
+              <span class="bb-blk-cache-count" id="blkCacheCount">已快取 <span id="blkTotalCount">0</span> 人（<button type="button" class="bb-blk-detected-link" id="blkDetectedLink" title="點擊開啟黑名單列表">偵測到 0 人</button>）</span>
               <span class="bb-blk-cache-status" id="blkCacheStatus" aria-live="polite"></span>
             </div>
-            <div class="bb-blk-cache-actions">
-              <button type="button" class="bb-btn-accent" id="blkViewListBtn">黑名單列表</button>
-              <button type="button" class="bb-btn-secondary" id="blkClearCacheBtn">清除快取</button>
-            </div>
+            <button type="button" class="bb-btn-secondary" id="blkClearCacheBtn">清除偵測快取</button>
           </div>
         </div>
       </section>

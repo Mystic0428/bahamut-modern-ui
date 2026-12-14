@@ -598,6 +598,271 @@
     return true;
   }
 
+  // =========================================================
+  // Detected Blacklist Dialog (Page-Level Spacious Modal)
+  // Triggered from Popup "偵測到 N 人" underlined link
+  // =========================================================
+  let blkListDialogController = null;
+
+  function ensureBlacklistListDialog() {
+    if (blkListDialogController) return blkListDialogController;
+    if (!document.body) return null;
+
+    const BLK_CORE = globalThis.BahaBlacklistCore;
+    if (!BLK_CORE) return null;
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'bb-blk-list-backdrop';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-label', '已偵測到的黑名單');
+    backdrop.innerHTML = `
+      <div class="bb-blk-list-card">
+        <div class="bb-blk-list-header">
+          <div class="bb-blk-list-title">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="6"></circle>
+              <line x1="3.75" y1="3.75" x2="12.25" y2="12.25"></line>
+            </svg>
+            <span>已偵測到的黑名單</span>
+            <span class="bb-blk-list-count">0</span>
+          </div>
+          <div class="bb-blk-list-search-wrap">
+            <input type="search" class="bb-blk-list-search" placeholder="搜尋帳號、暱稱、看板或文章標題…" autocomplete="off" />
+          </div>
+          <button type="button" class="bb-blk-list-close" title="關閉 (Esc)" aria-label="關閉">✕</button>
+        </div>
+        <div class="bb-blk-list-body"></div>
+        <div class="bb-blk-list-footer">
+          <span class="bb-blk-list-hint">點擊帳號可開啟小屋，點擊來源文章可跳回原樓層</span>
+          <button type="button" class="bb-blk-list-done">關閉</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+
+    const countEl = backdrop.querySelector('.bb-blk-list-count');
+    const searchWrap = backdrop.querySelector('.bb-blk-list-search-wrap');
+    const searchInput = backdrop.querySelector('.bb-blk-list-search');
+    const bodyEl = backdrop.querySelector('.bb-blk-list-body');
+    const closeBtn = backdrop.querySelector('.bb-blk-list-close');
+    const doneBtn = backdrop.querySelector('.bb-blk-list-done');
+
+    let latestCache = {};
+
+    function renderList() {
+      const fullList = BLK_CORE.getBlockedList(latestCache);
+      const query = (searchInput.value || '').trim().toLowerCase();
+      const filtered = query
+        ? fullList.filter((item) => {
+            const hay = [
+              item.uid,
+              item.nick,
+              item.where?.title || '',
+              item.where?.board || '',
+              item.where?.loc || ''
+            ]
+              .join(' ')
+              .toLowerCase();
+            return hay.includes(query);
+          })
+        : fullList;
+
+      countEl.textContent = String(fullList.length);
+      searchWrap.hidden = fullList.length === 0;
+      bodyEl.textContent = '';
+
+      if (fullList.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'bb-blk-list-empty';
+        empty.textContent = '目前尚未偵測到任何將你加入黑名單的使用者。';
+        bodyEl.appendChild(empty);
+        return;
+      }
+
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'bb-blk-list-empty';
+        empty.textContent = `找不到符合「${searchInput.value.trim()}」的黑名單紀錄。`;
+        bodyEl.appendChild(empty);
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      for (const item of filtered) {
+        const card = document.createElement('article');
+        card.className = 'bb-blk-list-item';
+
+        const top = document.createElement('div');
+        top.className = 'bb-blk-list-item-top';
+
+        const who = document.createElement('div');
+        who.className = 'bb-blk-list-who';
+
+        if (item.nick) {
+          const nickEl = document.createElement('span');
+          nickEl.className = 'bb-blk-list-nick';
+          nickEl.textContent = item.nick;
+          nickEl.title = item.nick;
+          who.appendChild(nickEl);
+        }
+
+        const uidLink = document.createElement('a');
+        uidLink.className = 'bb-blk-list-uid';
+        uidLink.href = `https://home.gamer.com.tw/${encodeURIComponent(item.uid)}`;
+        uidLink.target = '_blank';
+        uidLink.rel = 'noopener noreferrer';
+        uidLink.textContent = item.uid;
+        uidLink.title = `開啟 ${item.uid} 的巴哈小屋`;
+        who.appendChild(uidLink);
+
+        const times = document.createElement('div');
+        times.className = 'bb-blk-list-times';
+        const firstStr = BLK_CORE.formatTime(item.detectedAt);
+        const lastStr = BLK_CORE.formatTime(item.lastCheckedAt);
+        times.textContent =
+          firstStr === lastStr
+            ? `偵測時間：${firstStr}`
+            : `首次偵測：${firstStr}　·　最後確認：${lastStr}`;
+
+        top.appendChild(who);
+        top.appendChild(times);
+        card.appendChild(top);
+
+        const whereWrap = document.createElement('div');
+        whereWrap.className = 'bb-blk-list-where';
+
+        if (item.where && (item.where.title || item.where.url || item.where.loc)) {
+          if (item.where.board) {
+            const boardEl = document.createElement('span');
+            boardEl.className = 'bb-blk-list-board';
+            boardEl.textContent = item.where.board;
+            whereWrap.appendChild(boardEl);
+          }
+          if (item.where.loc) {
+            const locEl = document.createElement('span');
+            locEl.className = 'bb-blk-list-loc';
+            locEl.textContent = item.where.loc;
+            whereWrap.appendChild(locEl);
+          }
+
+          const linkText = item.where.title || item.where.url;
+          if (item.where.url) {
+            const linkEl = document.createElement('a');
+            linkEl.className = 'bb-blk-list-link';
+            linkEl.href = item.where.url;
+            linkEl.target = '_blank';
+            linkEl.rel = 'noopener noreferrer';
+            linkEl.textContent = `${linkText} ↗`;
+            linkEl.title = linkText;
+            whereWrap.appendChild(linkEl);
+          } else if (linkText) {
+            const titleEl = document.createElement('span');
+            titleEl.className = 'bb-blk-list-link';
+            titleEl.textContent = linkText;
+            whereWrap.appendChild(titleEl);
+          }
+        } else {
+          const legacyEl = document.createElement('span');
+          legacyEl.className = 'bb-blk-list-legacy';
+          legacyEl.textContent = '舊版快取紀錄（尚未記錄偵測文章，下次於文章遇見將自動補齊）';
+          whereWrap.appendChild(legacyEl);
+        }
+
+        card.appendChild(whereWrap);
+        frag.appendChild(card);
+      }
+
+      bodyEl.appendChild(frag);
+    }
+
+    function isOpen() {
+      return backdrop.classList.contains('bb-open');
+    }
+
+    function close() {
+      backdrop.classList.remove('bb-open');
+    }
+
+    function open() {
+      closeBoardsDialogIfOpen();
+      searchInput.value = '';
+      backdrop.classList.add('bb-open');
+      chrome.storage.local.get({ [BLK_CORE.CACHE_KEY]: {} }, (res) => {
+        latestCache = res?.[BLK_CORE.CACHE_KEY] && typeof res[BLK_CORE.CACHE_KEY] === 'object'
+          ? res[BLK_CORE.CACHE_KEY]
+          : {};
+        renderList();
+        bodyEl.scrollTop = 0;
+        if (!searchWrap.hidden) {
+          requestAnimationFrame(() => searchInput.focus());
+        }
+      });
+    }
+
+    searchInput.addEventListener('input', renderList);
+
+    let mousedownOnBackdrop = false;
+    backdrop.addEventListener('mousedown', (e) => {
+      e.stopPropagation();
+      mousedownOnBackdrop = e.target === backdrop;
+    });
+    backdrop.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (mousedownOnBackdrop && e.target === backdrop) close();
+      mousedownOnBackdrop = false;
+    });
+    backdrop.addEventListener(
+      'wheel',
+      (e) => {
+        if (!bodyEl.contains(e.target)) {
+          e.preventDefault();
+        }
+      },
+      { passive: false }
+    );
+
+    closeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      close();
+    });
+    doneBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      close();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isOpen()) {
+        close();
+      }
+    });
+
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName === 'local' && changes[BLK_CORE.CACHE_KEY]) {
+        latestCache = changes[BLK_CORE.CACHE_KEY].newValue || {};
+        if (isOpen()) {
+          renderList();
+        }
+      }
+    });
+
+    blkListDialogController = { open, close, isOpen };
+    return blkListDialogController;
+  }
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type === 'bb:open-blk-list-dialog') {
+      const ctrl = ensureBlacklistListDialog();
+      if (ctrl) {
+        ctrl.open();
+        sendResponse({ ok: true });
+      } else {
+        sendResponse({ ok: false });
+      }
+      return true;
+    }
+  });
+
   function tryInjectAll() {
     const hasSub = injectSubscribeButton();
     const hasBoards = injectBoardsButton();

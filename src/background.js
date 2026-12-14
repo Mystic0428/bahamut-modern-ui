@@ -16,7 +16,7 @@ const CONTENT_SCRIPTS = [
   {
     id: 'bb-global-js',
     matches: ['https://*.gamer.com.tw/*'],
-    js: ['src/global.js'],
+    js: ['src/blacklist-core.js', 'src/global.js'],
     runAt: 'document_start'
   },
   {
