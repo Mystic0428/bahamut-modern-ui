@@ -9,8 +9,8 @@ section.c-section:has(> .c-quick-reply),
 section.c-section.bb-reply-modal {
   position: fixed !important;
   inset: 0 !important;
-  width: 100vw !important;
-  height: 100vh !important;
+  width: auto !important;
+  height: auto !important;
   max-width: none !important;
   margin: 0 !important;
   padding: 24px !important;
@@ -37,9 +37,9 @@ section.c-section.bb-reply-modal.bb-open {
 section.c-section.bb-reply-modal > .c-section__main.c-quick-reply {
   display: flex !important;
   flex-direction: column !important;
-  width: min(760px, calc(100vw - 48px)) !important;
+  width: min(760px, 100%) !important;
   max-width: 760px !important;
-  max-height: calc(100vh - 48px) !important;
+  max-height: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
   border-radius: 10px !important;
