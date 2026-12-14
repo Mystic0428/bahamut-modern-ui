@@ -3084,8 +3084,8 @@ html[data-theme="dark"] .bb-watch-status {
 
 /* =========================================================
  * Unread Notification Feed Wall (Trigger Pill + Peek Wall)
- * Mirrors .bb-watch-new-pill bubble aesthetic; keeps
- * .bb-notice-dialog-card interior 100% untouched.
+ * Mirrors .bb-quick-reply-btn color/hover & .bb-notice-dialog-card
+ * exact dimensions; keeps existing styles 100% untouched.
  * ========================================================= */
 .bb-unread-wall-pill {
   position: fixed;
@@ -3114,7 +3114,12 @@ html[data-theme="dark"] .bb-watch-status {
     opacity 0.2s ease,
     transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
     visibility 0.2s ease,
-    background-color 0.15s ease;
+    filter 0.15s ease;
+}
+
+html[data-theme="dark"] .bb-unread-wall-pill:not(.bb-unread-wall-pill--recent) {
+  background: #1496ab;
+  box-shadow: 0 6px 22px rgba(20, 150, 171, 0.45), 0 2px 10px rgba(0, 0, 0, 0.35);
 }
 
 .bb-unread-wall-pill.bb-visible {
@@ -3125,7 +3130,7 @@ html[data-theme="dark"] .bb-watch-status {
 }
 
 .bb-unread-wall-pill:hover {
-  background: #0e6c81;
+  filter: brightness(1.1);
 }
 
 .bb-unread-wall-pill:active {
@@ -3152,10 +3157,51 @@ html[data-theme="dark"] .bb-watch-status {
   letter-spacing: 0.2px;
 }
 
-/* Wall Backdrop & Vertical Peek Track */
+.bb-unread-wall-pill.bb-unread-wall-pill--recent {
+  padding: 7px 10px 7px 12px;
+  gap: 7px;
+  background: rgba(39, 39, 44, 0.82);
+  color: rgba(244, 244, 245, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.26);
+}
+
+.bb-unread-wall-pill.bb-unread-wall-pill--recent:hover {
+  background: rgba(52, 52, 60, 0.92);
+  filter: none;
+}
+
+.bb-unread-wall-pill-dismiss {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  color: rgba(244, 244, 245, 0.72);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.bb-unread-wall-pill--recent .bb-unread-wall-pill-dismiss {
+  display: inline-flex;
+}
+
+.bb-unread-wall-pill-dismiss:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+/* Wall Backdrop & Vertical Peek Track (preserves exact .bb-notice-dialog-card dimensions) */
 .bb-notice-wall-backdrop {
-  --bb-wall-card-h: clamp(460px, 76vh, 740px);
-  --bb-wall-gap: 24px;
+  --bb-wall-card-w: min(1180px, calc(100vw - 48px));
+  --bb-wall-card-h: min(84vh, 800px, calc(100vh - 48px));
+  --bb-wall-gap: 18px;
   padding: 0;
   overflow: clip;
   align-items: stretch;
@@ -3174,7 +3220,7 @@ html[data-theme="dark"] .bb-watch-status {
   flex-direction: column;
   align-items: center;
   gap: var(--bb-wall-gap);
-  padding: calc(50vh - var(--bb-wall-card-h) / 2) 24px;
+  padding: calc(50vh - var(--bb-wall-card-h) / 2) 0;
   box-sizing: border-box;
   will-change: transform;
   transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
@@ -3190,14 +3236,8 @@ html[data-theme="dark"] .bb-watch-status {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: min(1100px, calc(100vw - 320px));
+  width: var(--bb-wall-card-w);
   height: var(--bb-wall-card-h);
-}
-
-@media (max-width: 1180px) {
-  .bb-notice-wall-slot {
-    width: min(960px, calc(100vw - 48px));
-  }
 }
 
 .bb-wall-card {
@@ -3227,187 +3267,99 @@ html[data-theme="dark"] .bb-watch-status {
   transform: scale(1);
 }
 
-/* External Side Rails (Left: Notification Source Tags, Right: Nav Controls) */
-.bb-wall-side-left,
-.bb-wall-side-right {
-  position: absolute;
-  top: 0;
-  z-index: 8;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 0.2s ease, visibility 0.2s ease;
-}
-
-.bb-wall-slot--active .bb-wall-side-left,
-.bb-wall-slot--active .bb-wall-side-right {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-}
-
-.bb-wall-side-left {
-  right: calc(100% + 14px);
-  width: 144px;
+/* Header Inline Notification Tags (scoped to wall cards only) */
+.bb-wall-header-main {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-}
-
-.bb-wall-side-right {
-  left: calc(100% + 14px);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-@media (max-width: 1180px) {
-  .bb-wall-side-left,
-  .bb-wall-side-right {
-    display: none;
-  }
-}
-
-.bb-wall-nav-group {
-  display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 8px 6px;
-  border-radius: 14px;
-  background: rgba(24, 24, 28, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 
-.bb-wall-counter {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.86);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  padding: 2px 4px;
+.bb-wall-card .bb-wall-header-main > .bb-notice-dialog-title {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
-.bb-wall-nav-btn {
+.bb-wall-header-tags {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
+  gap: 5px;
+  flex-shrink: 0;
+  max-width: 48%;
+  overflow: hidden;
+}
+
+.bb-wall-header-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
   border: none;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  transition: background-color 0.14s ease, transform 0.12s ease, opacity 0.14s ease;
-}
-
-.bb-wall-nav-btn:hover:not(:disabled) {
-  background: #117e96;
-}
-
-.bb-wall-nav-btn:active:not(:disabled) {
-  transform: scale(0.94);
-}
-
-.bb-wall-nav-btn:disabled {
-  opacity: 0.28;
-  cursor: not-allowed;
-}
-
-/* External Left Notification Source Tags */
-.bb-wall-notice-chip {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(24, 24, 28, 0.84);
-  backdrop-filter: blur(8px);
-  color: #f4f4f5;
-  font-size: 12px;
-  line-height: 1.35;
-  text-align: left;
-  box-sizing: border-box;
-  font-family: inherit;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
-}
-
-.bb-wall-notice-chip--jump {
-  cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
-}
-
-.bb-wall-notice-chip--jump:hover {
-  border-color: #117e96;
-  background: rgba(17, 126, 150, 0.22);
-  transform: translateX(-2px);
-}
-
-.bb-wall-chip-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 7px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
+  line-height: 1.45;
   color: #ffffff;
   white-space: nowrap;
+  flex-shrink: 0;
+  font-family: inherit;
 }
 
-.bb-wall-tone-comment .bb-wall-chip-badge {
+.bb-wall-header-tag--jump {
+  cursor: pointer;
+  transition: filter 0.14s ease, transform 0.12s ease;
+}
+
+.bb-wall-header-tag--jump:hover {
+  filter: brightness(1.12);
+  transform: translateY(-0.5px);
+}
+
+.bb-wall-header-tag--jump:active {
+  transform: scale(0.96);
+}
+
+.bb-wall-tone-comment {
   background: #1d9bf0;
 }
 
-.bb-wall-tone-reply .bb-wall-chip-badge {
+.bb-wall-tone-reply {
   background: #2563eb;
 }
 
-.bb-wall-tone-tag .bb-wall-chip-badge {
+.bb-wall-tone-tag {
   background: #7c3aed;
 }
 
-.bb-wall-tone-gp .bb-wall-chip-badge {
+.bb-wall-tone-gp {
   background: #d97706;
 }
 
-.bb-wall-tone-comment-gp .bb-wall-chip-badge {
+.bb-wall-tone-comment-gp {
   background: #059669;
 }
 
 .bb-wall-tone-more {
+  background: rgba(113, 113, 122, 0.85);
+  color: #f4f4f5;
+}
+
+/* Header Inline Page Counter (left of "新分頁開啟 ↗") */
+.bb-wall-header-counter {
+  display: inline-flex;
   align-items: center;
-  padding: 6px 10px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: #d4d4d8;
-}
-
-.bb-wall-chip-msg {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  word-break: break-word;
-  color: rgba(255, 255, 255, 0.88);
-  font-size: 11.5px;
-}
-
-.bb-wall-notice-date {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.72);
-  padding: 2px 6px;
+  font-variant-numeric: tabular-nums;
+  color: #71717a;
   white-space: nowrap;
+  margin-right: 4px;
+  user-select: none;
+}
+
+html[data-theme="dark"] .bb-wall-header-counter {
+  color: #a1a1aa;
 }
 
 /* Click-to-switch Peek Cover on Inactive Cards */
@@ -3416,12 +3368,9 @@ html[data-theme="dark"] .bb-watch-status {
   inset: 0;
   z-index: 6;
   border: none;
-  padding: 14px 20px;
+  padding: 0;
   background: rgba(15, 23, 42, 0.08);
   cursor: pointer;
-  display: flex;
-  justify-content: center;
-  align-items: center;
   transition: background-color 0.16s ease;
 }
 
@@ -3433,76 +3382,120 @@ html[data-theme="dark"] .bb-wall-peek-cover {
   display: none;
 }
 
-.bb-wall-card--prev .bb-wall-peek-cover {
-  align-items: flex-end;
-}
-
-.bb-wall-card--next .bb-wall-peek-cover {
-  align-items: flex-start;
-}
-
 .bb-wall-peek-cover:hover {
   background: rgba(17, 126, 150, 0.1);
 }
 
 html[data-theme="dark"] .bb-wall-peek-cover:hover {
-  background: rgba(50, 184, 198, 0.12);
+  background: rgba(20, 150, 171, 0.14);
 }
 
-.bb-wall-peek-label {
+/* Stage-Centered Prev/Next Switch Pills (exact vertical midpoint between card and viewport edge) */
+.bb-wall-edge-btn {
+  position: absolute;
+  left: 50%;
+  z-index: 11;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 5px 14px;
+  border: none;
   border-radius: 999px;
   background: #117e96;
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 700;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
-  opacity: 0.94;
-  transition: transform 0.16s ease, opacity 0.16s ease, background-color 0.16s ease;
-}
-
-.bb-wall-peek-cover:hover .bb-wall-peek-label {
-  opacity: 1;
-  background: #0e6c81;
-  transform: scale(1.03);
-}
-
-/* Top & Bottom Boundary Feedback Hints */
-.bb-wall-boundary {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  pointer-events: none;
-  padding: 6px 14px;
-  border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 500;
   line-height: 1.2;
-  color: rgba(255, 255, 255, 0.9);
-  background: rgba(20, 22, 26, 0.66);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(6px);
+  font-family: inherit;
+  cursor: pointer;
   white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.2s ease, visibility 0.2s ease;
+  pointer-events: none;
+  transition: opacity 0.18s ease, visibility 0.18s ease, transform 0.16s ease, filter 0.15s ease;
 }
 
-.bb-wall-boundary.bb-visible {
-  opacity: 1;
+html[data-theme="dark"] .bb-wall-edge-btn {
+  background: #1496ab;
+}
+
+.bb-wall-edge-btn--prev {
+  top: calc((50vh - var(--bb-wall-card-h) / 2) / 2);
+  transform: translate(-50%, -50%);
+}
+
+.bb-wall-edge-btn--next {
+  bottom: calc((50vh - var(--bb-wall-card-h) / 2) / 2);
+  transform: translate(-50%, 50%);
+}
+
+.bb-wall-edge-btn.bb-visible {
+  opacity: 0.96;
   visibility: visible;
+  pointer-events: auto;
 }
 
-.bb-wall-boundary--top {
-  top: max(12px, calc((50vh - var(--bb-wall-card-h) / 2 - 30px) / 2));
+.bb-wall-edge-btn.bb-visible:hover {
+  opacity: 1;
+  filter: brightness(1.1);
 }
 
-.bb-wall-boundary--bottom {
-  bottom: max(12px, calc((50vh - var(--bb-wall-card-h) / 2 - 30px) / 2));
+.bb-wall-edge-btn--prev.bb-visible:hover {
+  transform: translate(-50%, -50%) scale(1.03);
+}
+
+.bb-wall-edge-btn--next.bb-visible:hover {
+  transform: translate(-50%, 50%) scale(1.03);
+}
+
+/* Overscroll Boundary Text Hint (Top & Bottom — same midpoint as edge switch pills) */
+.bb-wall-overscroll {
+  position: absolute;
+  left: 50%;
+  z-index: 12;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition:
+    opacity 0.22s ease,
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bb-wall-overscroll--top {
+  top: calc((50vh - var(--bb-wall-card-h) / 2) / 2);
+  transform: translate(-50%, calc(-50% - 8px));
+}
+
+.bb-wall-overscroll--bottom {
+  bottom: calc((50vh - var(--bb-wall-card-h) / 2) / 2);
+  transform: translate(-50%, calc(50% + 8px));
+}
+
+.bb-wall-overscroll--top.bb-overscroll-active {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+
+.bb-wall-overscroll--bottom.bb-overscroll-active {
+  opacity: 1;
+  transform: translate(-50%, 50%);
+}
+
+.bb-wall-overscroll-label {
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: rgba(244, 244, 245, 0.95);
+  background: rgba(39, 39, 44, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.26);
+  white-space: nowrap;
 }
 
 /* Empty & Error Status Card */
@@ -3574,7 +3567,7 @@ html[data-theme="dark"] .bb-wall-status-sub {
   font-weight: 600;
   text-decoration: none !important;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, filter 0.15s ease;
 }
 
 .bb-wall-status-btn:hover {
@@ -3596,8 +3589,18 @@ html[data-theme="dark"] .bb-wall-status-btn:hover {
   color: #ffffff !important;
 }
 
+html[data-theme="dark"] .bb-wall-status-btn--primary {
+  background: #1496ab;
+}
+
 .bb-wall-status-btn--primary:hover {
-  background: #0e6c81;
+  background: #117e96;
+  filter: brightness(1.1);
+}
+
+html[data-theme="dark"] .bb-wall-status-btn--primary:hover {
+  background: #1496ab;
+  filter: brightness(1.1);
 }
 
 

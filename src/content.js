@@ -2549,9 +2549,11 @@
         </svg>
       </span>
       <span class="bb-unread-wall-pill-text"></span>
+      <span class="bb-unread-wall-pill-dismiss" role="button" tabindex="0" title="收起" aria-label="收起最近通知">✕</span>
     `;
     document.body.appendChild(pillBtn);
     const pillTextEl = pillBtn.querySelector('.bb-unread-wall-pill-text');
+    const pillDismissEl = pillBtn.querySelector('.bb-unread-wall-pill-dismiss');
 
     // 2. Wall backdrop & stage
     const backdrop = document.createElement('div');
@@ -2561,9 +2563,15 @@
     backdrop.setAttribute('aria-label', '未讀通知動態牆');
     backdrop.innerHTML = `
       <div class="bb-notice-wall-stage">
-        <div class="bb-wall-boundary bb-wall-boundary--top" aria-live="polite"></div>
+        <button type="button" class="bb-wall-edge-btn bb-wall-edge-btn--prev" aria-label="切換上一則通知">↑ 點擊切換上一則通知</button>
+        <div class="bb-wall-overscroll bb-wall-overscroll--top" aria-live="polite">
+          <span class="bb-wall-overscroll-label">已經是最上方</span>
+        </div>
         <div class="bb-notice-wall-track"></div>
-        <div class="bb-wall-boundary bb-wall-boundary--bottom" aria-live="polite"></div>
+        <div class="bb-wall-overscroll bb-wall-overscroll--bottom" aria-live="polite">
+          <span class="bb-wall-overscroll-label">已經到底了</span>
+        </div>
+        <button type="button" class="bb-wall-edge-btn bb-wall-edge-btn--next" aria-label="切換下一則通知">↓ 點擊切換下一則通知</button>
       </div>
     `;
     document.body.appendChild(backdrop);
@@ -2571,16 +2579,61 @@
 
     const stageEl = backdrop.querySelector('.bb-notice-wall-stage');
     const trackEl = backdrop.querySelector('.bb-notice-wall-track');
-    const topBoundaryEl = backdrop.querySelector('.bb-wall-boundary--top');
-    const bottomBoundaryEl = backdrop.querySelector('.bb-wall-boundary--bottom');
+    const prevEdgeBtn = backdrop.querySelector('.bb-wall-edge-btn--prev');
+    const nextEdgeBtn = backdrop.querySelector('.bb-wall-edge-btn--next');
+    const topOverscrollEl = backdrop.querySelector('.bb-wall-overscroll--top');
+    const bottomOverscrollEl = backdrop.querySelector('.bb-wall-overscroll--bottom');
 
+    prevEdgeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      goToIndex(activeIndex - 1);
+    });
+    nextEdgeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      goToIndex(activeIndex + 1);
+    });
+
+    const WALL_CACHE_KEY = 'bb_unread_wall_cache_v1';
     let wallOpen = false;
     let wallSessionId = 0;
     let items = [];
     let slots = [];
     let activeIndex = 0;
     let consumedBadgeSignature = null;
+    let cachedWallItems = [];
+    let cachedLastIndex = 0;
+    let cachedDismissed = false;
+    let topOverscrollTimer = null;
+    let bottomOverscrollTimer = null;
+    let lastWheelSwitchAt = 0;
     const quarantinedBgPosts = [];
+
+    function saveWallCache() {
+      try {
+        if (cachedWallItems.length === 0 || cachedDismissed) {
+          sessionStorage.removeItem(WALL_CACHE_KEY);
+          return;
+        }
+        sessionStorage.setItem(
+          WALL_CACHE_KEY,
+          JSON.stringify({ items: cachedWallItems, lastIndex: cachedLastIndex })
+        );
+      } catch (_) {}
+    }
+
+    function loadWallCache() {
+      try {
+        const raw = sessionStorage.getItem(WALL_CACHE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed?.items) && parsed.items.length > 0) {
+          cachedWallItems = parsed.items;
+          cachedLastIndex = Math.max(0, Math.min(cachedWallItems.length - 1, Number(parsed.lastIndex) || 0));
+          cachedDismissed = false;
+        }
+      } catch (_) {}
+    }
+    loadWallCache();
 
     // --- Unread badge observer (zero polling) ---
     function findUnreadBadge() {
@@ -2608,23 +2661,37 @@
       return { hasUnread: true, countText, signature: countText };
     }
 
+    function hasFreshUnreadToFetch() {
+      const state = readUnreadBadgeState();
+      return state.hasUnread && (consumedBadgeSignature === null || consumedBadgeSignature !== state.signature);
+    }
+
     function syncPillVisibility({ resetConsumed = false } = {}) {
       const state = readUnreadBadgeState();
       if (!state.hasUnread) {
         consumedBadgeSignature = null;
-        pillBtn.classList.remove('bb-visible');
-        return;
-      }
-      if (resetConsumed) {
+      } else if (resetConsumed) {
         consumedBadgeSignature = null;
+        cachedDismissed = false;
       }
-      if (consumedBadgeSignature !== null && consumedBadgeSignature === state.signature) {
-        pillBtn.classList.remove('bb-visible');
+
+      if (state.hasUnread && (consumedBadgeSignature === null || consumedBadgeSignature !== state.signature)) {
+        pillBtn.classList.remove('bb-unread-wall-pill--recent');
+        pillTextEl.textContent = `有 ${state.countText} 則未讀通知`;
+        pillBtn.setAttribute('aria-label', `開啟未讀通知動態牆（有 ${state.countText} 則未讀通知）`);
+        pillBtn.classList.toggle('bb-visible', !wallOpen);
         return;
       }
-      pillTextEl.textContent = `有 ${state.countText} 則未讀通知`;
-      pillBtn.setAttribute('aria-label', `開啟未讀通知動態牆（有 ${state.countText} 則未讀通知）`);
-      pillBtn.classList.toggle('bb-visible', !wallOpen);
+
+      if (cachedWallItems.length > 0 && !cachedDismissed) {
+        pillBtn.classList.add('bb-unread-wall-pill--recent');
+        pillTextEl.textContent = `最近通知 (${cachedLastIndex + 1}/${cachedWallItems.length})`;
+        pillBtn.setAttribute('aria-label', `重新開啟最近通知（第 ${cachedLastIndex + 1} / ${cachedWallItems.length} 則）`);
+        pillBtn.classList.toggle('bb-visible', !wallOpen);
+        return;
+      }
+
+      pillBtn.classList.remove('bb-visible', 'bb-unread-wall-pill--recent');
     }
 
     let badgeObserver = null;
@@ -3070,32 +3137,66 @@
       }
     }
 
-    function updateBoundaryHints() {
-      const total = items.length;
-      if (total === 0) {
-        topBoundaryEl.classList.remove('bb-visible');
-        bottomBoundaryEl.classList.remove('bb-visible');
-        return;
+    function clearOverscrollFeedback() {
+      if (topOverscrollTimer) {
+        clearTimeout(topOverscrollTimer);
+        topOverscrollTimer = null;
+      }
+      if (bottomOverscrollTimer) {
+        clearTimeout(bottomOverscrollTimer);
+        bottomOverscrollTimer = null;
+      }
+      topOverscrollEl.classList.remove('bb-overscroll-active');
+      bottomOverscrollEl.classList.remove('bb-overscroll-active');
+    }
+
+    function triggerOverscroll(edge) {
+      if (!wallOpen || slots.length === 0) return;
+      const isTop = edge === 'top';
+      const el = isTop ? topOverscrollEl : bottomOverscrollEl;
+      const otherEl = isTop ? bottomOverscrollEl : topOverscrollEl;
+
+      otherEl.classList.remove('bb-overscroll-active');
+      if (isTop && topOverscrollTimer) {
+        clearTimeout(topOverscrollTimer);
+        topOverscrollTimer = null;
+      } else if (!isTop && bottomOverscrollTimer) {
+        clearTimeout(bottomOverscrollTimer);
+        bottomOverscrollTimer = null;
       }
 
-      if (activeIndex === 0) {
-        topBoundaryEl.textContent = `已經是最上方 · 第 1 / ${total} 則`;
-        topBoundaryEl.classList.add('bb-visible');
-      } else {
-        topBoundaryEl.classList.remove('bb-visible');
-      }
+      el.classList.remove('bb-overscroll-active');
+      void el.offsetHeight;
+      el.classList.add('bb-overscroll-active');
 
-      if (activeIndex === total - 1) {
-        bottomBoundaryEl.textContent = '已經到底了 · 沒有更多未讀通知';
-        bottomBoundaryEl.classList.add('bb-visible');
+      const timer = setTimeout(() => {
+        el.classList.remove('bb-overscroll-active');
+        if (isTop) {
+          topOverscrollTimer = null;
+        } else {
+          bottomOverscrollTimer = null;
+        }
+      }, 760);
+
+      if (isTop) {
+        topOverscrollTimer = timer;
       } else {
-        bottomBoundaryEl.classList.remove('bb-visible');
+        bottomOverscrollTimer = timer;
       }
     }
 
     function goToIndex(nextIndex, { instant = false } = {}) {
       if (!wallOpen || slots.length === 0) return;
-      const clamped = Math.max(0, Math.min(slots.length - 1, nextIndex));
+      if (nextIndex < 0) {
+        triggerOverscroll('top');
+        return;
+      }
+      if (nextIndex >= slots.length) {
+        triggerOverscroll('bottom');
+        return;
+      }
+
+      const clamped = nextIndex;
       const prevSlot = slots[activeIndex];
       const changed = clamped !== activeIndex;
 
@@ -3105,6 +3206,9 @@
       }
 
       activeIndex = clamped;
+      cachedLastIndex = activeIndex;
+      saveWallCache();
+      clearOverscrollFeedback();
 
       if (instant) {
         trackEl.classList.add('bb-wall-no-anim');
@@ -3124,14 +3228,10 @@
         slot.cardEl.classList.toggle('bb-wall-card--prev', idx === activeIndex - 1);
         slot.cardEl.classList.toggle('bb-wall-card--next', idx === activeIndex + 1);
         slot.slotEl.setAttribute('aria-hidden', isActive ? 'false' : 'true');
-        if (slot.peekLabelEl) {
-          slot.peekLabelEl.textContent = idx < activeIndex ? '↑ 點擊切換上一則通知' : '↓ 點擊切換下一則通知';
-        }
-        if (slot.prevBtn) slot.prevBtn.disabled = idx === 0;
-        if (slot.nextBtn) slot.nextBtn.disabled = idx === slots.length - 1;
       });
 
-      updateBoundaryHints();
+      prevEdgeBtn.classList.toggle('bb-visible', activeIndex > 0);
+      nextEdgeBtn.classList.toggle('bb-visible', activeIndex < slots.length - 1);
 
       const sessionId = wallSessionId;
       const currentSlot = slots[activeIndex];
@@ -3146,36 +3246,25 @@
       if (activeIndex + 1 < slots.length) void ensureSlotLoaded(activeIndex + 1, sessionId);
     }
 
-    function buildSideNoticeRailEl(item, index) {
-      const rail = document.createElement('aside');
-      rail.className = 'bb-wall-side-left';
-      rail.setAttribute('aria-label', '此樓層未讀通知來源');
+    function buildHeaderTagsEl(item, index) {
+      const container = document.createElement('div');
+      container.className = 'bb-wall-header-tags';
+      container.setAttribute('aria-label', '通知類型標籤');
 
-      const MAX_VISIBLE_CHIPS = 4;
-      const visibleEvents = item.events.slice(0, MAX_VISIBLE_CHIPS);
-      const hiddenEvents = item.events.slice(MAX_VISIBLE_CHIPS);
+      const MAX_VISIBLE_TAGS = 4;
+      const visibleEvents = item.events.slice(0, MAX_VISIBLE_TAGS);
+      const hiddenEvents = item.events.slice(MAX_VISIBLE_TAGS);
 
       for (const ev of visibleEvents) {
         const isJumpable = Boolean(ev.commentId);
-        const chip = document.createElement(isJumpable ? 'button' : 'div');
-        if (isJumpable) chip.type = 'button';
-        chip.className = `bb-wall-notice-chip bb-wall-tone-${ev.meta.tone}${isJumpable ? ' bb-wall-notice-chip--jump' : ''}`;
-        chip.title = ev.message || ev.meta.label;
-
-        const badgeSpan = document.createElement('span');
-        badgeSpan.className = 'bb-wall-chip-badge';
-        badgeSpan.textContent = ev.meta.label;
-        chip.appendChild(badgeSpan);
-
-        if (ev.message) {
-          const msgSpan = document.createElement('span');
-          msgSpan.className = 'bb-wall-chip-msg';
-          msgSpan.textContent = ev.message;
-          chip.appendChild(msgSpan);
-        }
+        const tag = document.createElement(isJumpable ? 'button' : 'span');
+        if (isJumpable) tag.type = 'button';
+        tag.className = `bb-wall-header-tag bb-wall-tone-${ev.meta.tone}${isJumpable ? ' bb-wall-header-tag--jump' : ''}`;
+        tag.textContent = ev.meta.label;
+        tag.title = ev.date ? `${ev.message || ev.meta.label}（${ev.date}）` : (ev.message || ev.meta.label);
 
         if (isJumpable) {
-          chip.addEventListener('click', (e) => {
+          tag.addEventListener('click', (e) => {
             e.stopPropagation();
             const targetSlot = slots[index];
             if (targetSlot && activeIndex === index) {
@@ -3183,28 +3272,21 @@
             }
           });
         }
-        rail.appendChild(chip);
+        container.appendChild(tag);
       }
 
       if (hiddenEvents.length > 0) {
-        const moreChip = document.createElement('div');
-        moreChip.className = 'bb-wall-notice-chip bb-wall-tone-more';
-        moreChip.textContent = `+${hiddenEvents.length} 則通知`;
-        moreChip.title = hiddenEvents.map((e) => `[${e.meta.label}] ${e.message}`).join('\n');
-        rail.appendChild(moreChip);
+        const moreTag = document.createElement('span');
+        moreTag.className = 'bb-wall-header-tag bb-wall-tone-more';
+        moreTag.textContent = `+${hiddenEvents.length}`;
+        moreTag.title = hiddenEvents.map((e) => `[${e.meta.label}] ${e.message}`).join('\n');
+        container.appendChild(moreTag);
       }
 
-      if (item.latestDate) {
-        const dateEl = document.createElement('div');
-        dateEl.className = 'bb-wall-notice-date';
-        dateEl.textContent = item.latestDate;
-        rail.appendChild(dateEl);
-      }
-
-      return rail;
+      return container;
     }
 
-    function renderWallCards(mergedItems) {
+    function renderWallCards(mergedItems, { initialIndex = 0 } = {}) {
       items = mergedItems;
       slots = [];
       activeIndex = 0;
@@ -3218,36 +3300,26 @@
         slotEl.className = 'bb-notice-wall-slot';
         slotEl.dataset.bbWallSlot = String(idx);
 
-        // Keep .bb-notice-dialog-card 100% identical to the existing quick-preview card
+        // Preserve exact .bb-notice-dialog-card size & structure; place tags after title & counter left of open-link
         const cardEl = document.createElement('div');
         cardEl.className = 'bb-notice-dialog-card bb-wall-card';
         cardEl.innerHTML = `
           <div class="bb-notice-dialog-header">
-            <div class="bb-notice-dialog-title"></div>
+            <div class="bb-wall-header-main">
+              <div class="bb-notice-dialog-title"></div>
+            </div>
             <div class="bb-notice-dialog-actions">
+              <span class="bb-wall-header-counter">${idx + 1} / ${total}</span>
               <a class="bb-notice-dialog-ext" target="_blank" rel="noopener">新分頁開啟 ↗</a>
               <button type="button" class="bb-modal-close" title="關閉 (Esc)" aria-label="關閉">✕</button>
             </div>
           </div>
           <div class="bb-notice-dialog-body">${buildWallSkeletonHTML()}</div>
-          <button type="button" class="bb-wall-peek-cover" aria-label="切換至此通知卡片">
-            <span class="bb-wall-peek-label"></span>
-          </button>
+          <button type="button" class="bb-wall-peek-cover" aria-label="切換至此通知卡片"></button>
         `;
 
-        // Left external rail: merged notification tags & timestamp (outside card)
-        const leftRailEl = buildSideNoticeRailEl(item, idx);
-
-        // Right external rail: card index counter & prev/next controls (outside card)
-        const rightRailEl = document.createElement('div');
-        rightRailEl.className = 'bb-wall-side-right';
-        rightRailEl.innerHTML = `
-          <div class="bb-wall-nav-group">
-            <span class="bb-wall-counter">${idx + 1} / ${total}</span>
-            <button type="button" class="bb-wall-nav-btn bb-wall-prev-btn" title="上一則通知 (↑)" aria-label="上一則通知">↑</button>
-            <button type="button" class="bb-wall-nav-btn bb-wall-next-btn" title="下一則通知 (↓)" aria-label="下一則通知">↓</button>
-          </div>
-        `;
+        const headerMainEl = cardEl.querySelector('.bb-wall-header-main');
+        headerMainEl.appendChild(buildHeaderTagsEl(item, idx));
 
         const titleEl = cardEl.querySelector('.bb-notice-dialog-title');
         titleEl.textContent = item.fallbackTitle;
@@ -3256,21 +3328,10 @@
         const extLinkEl = cardEl.querySelector('.bb-notice-dialog-ext');
         extLinkEl.href = item.openUrl;
 
-        const prevBtn = rightRailEl.querySelector('.bb-wall-prev-btn');
-        const nextBtn = rightRailEl.querySelector('.bb-wall-next-btn');
         const closeBtn = cardEl.querySelector('.bb-modal-close');
         const peekCover = cardEl.querySelector('.bb-wall-peek-cover');
-        const peekLabelEl = cardEl.querySelector('.bb-wall-peek-label');
         const bodyEl = cardEl.querySelector('.bb-notice-dialog-body');
 
-        prevBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          goToIndex(activeIndex - 1);
-        });
-        nextBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          goToIndex(activeIndex + 1);
-        });
         closeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           closeWall();
@@ -3280,9 +3341,7 @@
           goToIndex(idx);
         });
 
-        slotEl.appendChild(leftRailEl);
         slotEl.appendChild(cardEl);
-        slotEl.appendChild(rightRailEl);
         frag.appendChild(slotEl);
 
         slots.push({
@@ -3292,9 +3351,6 @@
           cardEl,
           titleEl,
           bodyEl,
-          prevBtn,
-          nextBtn,
-          peekLabelEl,
           state: 'idle',
           postIds: [],
           stashedIds: [],
@@ -3306,7 +3362,8 @@
       });
 
       trackEl.appendChild(frag);
-      goToIndex(0, { instant: true });
+      const startIdx = Math.max(0, Math.min(total - 1, initialIndex));
+      goToIndex(startIdx, { instant: true });
     }
 
     function renderStatusCard({ title, message, subtext, showRetry = false }) {
@@ -3315,8 +3372,9 @@
       activeIndex = 0;
       trackEl.classList.add('bb-wall-no-anim');
       trackEl.style.transform = 'translate3d(0, 0, 0)';
-      topBoundaryEl.classList.remove('bb-visible');
-      bottomBoundaryEl.classList.remove('bb-visible');
+      prevEdgeBtn.classList.remove('bb-visible');
+      nextEdgeBtn.classList.remove('bb-visible');
+      clearOverscrollFeedback();
 
       trackEl.innerHTML = `
         <div class="bb-notice-wall-slot">
@@ -3352,7 +3410,7 @@
       });
       trackEl.querySelector('.bb-wall-retry-btn')?.addEventListener('click', (e) => {
         e.stopPropagation();
-        void openWall();
+        void openWall({ forceFetch: true });
       });
     }
 
@@ -3362,8 +3420,9 @@
       activeIndex = 0;
       trackEl.classList.add('bb-wall-no-anim');
       trackEl.style.transform = 'translate3d(0, 0, 0)';
-      topBoundaryEl.classList.remove('bb-visible');
-      bottomBoundaryEl.classList.remove('bb-visible');
+      prevEdgeBtn.classList.remove('bb-visible');
+      nextEdgeBtn.classList.remove('bb-visible');
+      clearOverscrollFeedback();
 
       trackEl.innerHTML = `
         <div class="bb-notice-wall-slot">
@@ -3394,8 +3453,9 @@
       wallSessionId++;
       wallOpen = false;
       backdrop.classList.remove('bb-open');
-      topBoundaryEl.classList.remove('bb-visible');
-      bottomBoundaryEl.classList.remove('bb-visible');
+      prevEdgeBtn.classList.remove('bb-visible');
+      nextEdgeBtn.classList.remove('bb-visible');
+      clearOverscrollFeedback();
       trackEl.innerHTML = '';
       items = [];
       slots = [];
@@ -3403,19 +3463,26 @@
       syncPillVisibility();
     }
 
-    async function openWall() {
+    async function openWall({ forceFetch = false } = {}) {
       // Close single-floor notice preview dialog if open
       const singleDialogClose = document.querySelector(
         '.bb-notice-dialog-backdrop.bb-open:not(.bb-notice-wall-backdrop) .bb-modal-close'
       );
       if (singleDialogClose) singleDialogClose.click();
 
+      const useCachedResume = !forceFetch && !hasFreshUnreadToFetch() && cachedWallItems.length > 0 && !cachedDismissed;
       const badgeState = readUnreadBadgeState();
       const sessionId = ++wallSessionId;
       wallOpen = true;
       pillBtn.classList.remove('bb-visible');
-      renderInitialLoadingCard();
       backdrop.classList.add('bb-open');
+
+      if (useCachedResume) {
+        renderWallCards(cachedWallItems, { initialIndex: cachedLastIndex });
+        return;
+      }
+
+      renderInitialLoadingCard();
 
       try {
         const res = await fetch(NOTIFICATION_API_URL, { credentials: 'include' });
@@ -3423,7 +3490,7 @@
         const payload = await res.json();
         if (sessionId !== wallSessionId || !wallOpen) return;
 
-        // API call marks Bahamut's server-side unread bell as read; remember signature so pill stays hidden until next new badge update
+        // API call marks Bahamut's server-side unread bell as read; remember signature so pill switches to subtle recent mode until next new badge update
         if (badgeState.hasUnread) {
           consumedBadgeSignature = badgeState.signature;
         }
@@ -3440,7 +3507,11 @@
           return;
         }
 
-        renderWallCards(merged);
+        cachedWallItems = merged;
+        cachedLastIndex = 0;
+        cachedDismissed = false;
+        saveWallCache();
+        renderWallCards(merged, { initialIndex: 0 });
       } catch (err) {
         if (sessionId !== wallSessionId || !wallOpen) return;
         renderStatusCard({
@@ -3453,25 +3524,88 @@
     }
 
     // --- Event bindings ---
+    pillDismissEl.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      cachedDismissed = true;
+      saveWallCache();
+      syncPillVisibility();
+    });
+
+    pillDismissEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        cachedDismissed = true;
+        saveWallCache();
+        syncPillVisibility();
+      }
+    });
+
     pillBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
       void openWall();
     });
 
-    let mousedownOutsideCard = false;
+    function classifyBackdropZone(clientX, clientY) {
+      const activeCard = slots[activeIndex]?.cardEl || trackEl.querySelector('.bb-wall-card--active');
+      if (!activeCard) return 'side';
+      const rect = activeCard.getBoundingClientRect();
+      if (clientX < rect.left || clientX > rect.right) return 'side';
+      if (clientY < rect.top) return 'top';
+      if (clientY > rect.bottom) return 'bottom';
+      return 'card';
+    }
+
+    let mousedownOutsideZone = null;
     backdrop.addEventListener('mousedown', (e) => {
       e.stopPropagation();
-      mousedownOutsideCard = !e.target.closest('.bb-notice-dialog-card, .bb-wall-side-left, .bb-wall-side-right');
+      if (e.target.closest('.bb-notice-dialog-card, .bb-wall-edge-btn')) {
+        mousedownOutsideZone = null;
+        return;
+      }
+      mousedownOutsideZone = classifyBackdropZone(e.clientX, e.clientY);
     });
 
     backdrop.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (mousedownOutsideCard && !e.target.closest('.bb-notice-dialog-card, .bb-wall-side-left, .bb-wall-side-right')) {
-        closeWall();
+      const startZone = mousedownOutsideZone;
+      mousedownOutsideZone = null;
+      if (!startZone || e.target.closest('.bb-notice-dialog-card, .bb-wall-edge-btn')) {
+        return;
       }
-      mousedownOutsideCard = false;
+      const endZone = classifyBackdropZone(e.clientX, e.clientY);
+      if (startZone === 'side' && endZone === 'side') {
+        closeWall();
+        return;
+      }
+      if (slots.length === 0) return;
+      if (startZone === 'top' && endZone === 'top') {
+        goToIndex(activeIndex - 1);
+      } else if (startZone === 'bottom' && endZone === 'bottom') {
+        goToIndex(activeIndex + 1);
+      }
     });
+
+    backdrop.addEventListener(
+      'wheel',
+      (e) => {
+        if (!wallOpen || slots.length === 0) return;
+        if (e.target.closest('.bb-wall-card--active')) return;
+        if (Math.abs(e.deltaY) < 4) return;
+        e.preventDefault();
+        const now = Date.now();
+        if (now - lastWheelSwitchAt < 260) return;
+        lastWheelSwitchAt = now;
+        if (e.deltaY > 0) {
+          goToIndex(activeIndex + 1);
+        } else {
+          goToIndex(activeIndex - 1);
+        }
+      },
+      { passive: false }
+    );
 
     document.addEventListener('keydown', (e) => {
       if (!wallOpen) return;

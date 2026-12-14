@@ -130,7 +130,32 @@ export async function run(ctx) {
   assert(pillGeo.pillText === '有 5 則未讀通知', `Pill displays bubble text "有 5 則未讀通知" (got "${pillGeo.pillText}")`);
   assert(pillGeo.pillRect.top >= pillGeo.navBottom + 40, `Pill top (${pillGeo.pillRect.top}px) clears .main-nav + .BH-menuE`);
   assert(!pillGeo.overlapsQuicktool, 'Pill does not overlap .baha_quicktool');
+  // Check pill color matches .bb-quick-reply-btn in both light and dark modes
+  const lightColorCheck = await evalJs(`(() => {
+    const pill = document.querySelector('.bb-unread-wall-pill');
+    const replyBtn = document.querySelector('.bb-quick-reply-btn');
+    return {
+      lightPillBg: getComputedStyle(pill).backgroundColor,
+      lightReplyBg: replyBtn ? getComputedStyle(replyBtn).backgroundColor : 'rgb(17, 126, 150)'
+    };
+  })()`);
+  assert(lightColorCheck.lightPillBg === lightColorCheck.lightReplyBg, `Light mode pill bg (${lightColorCheck.lightPillBg}) matches reply button (${lightColorCheck.lightReplyBg})`);
   await screenshot('harness/.artifacts/wall_pill_visible.png');
+
+  await evalJs(`document.documentElement.setAttribute('data-theme', 'dark')`);
+  await sleep(350);
+  const darkColorCheck = await evalJs(`(() => {
+    const pill = document.querySelector('.bb-unread-wall-pill');
+    const replyBtn = document.querySelector('.bb-quick-reply-btn');
+    return {
+      darkPillBg: getComputedStyle(pill).backgroundColor,
+      darkReplyBg: replyBtn ? getComputedStyle(replyBtn).backgroundColor : 'rgb(20, 150, 171)'
+    };
+  })()`);
+  assert(darkColorCheck.darkPillBg === darkColorCheck.darkReplyBg, `Dark mode pill bg (${darkColorCheck.darkPillBg}) matches reply button (${darkColorCheck.darkReplyBg})`);
+  await screenshot('harness/.artifacts/wall_pill_dark.png');
+  await evalJs(`document.documentElement.removeAttribute('data-theme')`);
+  await sleep(150);
 
   // -------------------------------------------------------
   // 3. Intercept ONLY navigation_notification.php?type=0 via CDP Fetch
@@ -279,6 +304,8 @@ export async function run(ctx) {
 
   const openState = await evalJs(`(() => {
     const wall = document.querySelector('.bb-notice-wall-backdrop');
+    const refCard = document.querySelector('.bb-notice-dialog-backdrop:not(.bb-notice-wall-backdrop) .bb-notice-dialog-card');
+    const refRect = refCard ? refCard.getBoundingClientRect() : null;
     const slots = Array.from(document.querySelectorAll('.bb-notice-wall-slot'));
     const cards = slots.map((s) => {
       const c = s.querySelector('.bb-wall-card');
@@ -289,23 +316,26 @@ export async function run(ctx) {
         hasSplitLeft: Boolean(c.querySelector('.bb-notice-dialog-body .bb-x-left')),
         hasSplitRight: Boolean(c.querySelector('.bb-notice-dialog-body .bb-x-right')),
         hasSkeleton: Boolean(c.querySelector('.bb-notice-dialog-skeleton')),
-        cardHasInjectedStripOrNav: Boolean(c.querySelector('.bb-wall-notice-strip, .bb-wall-nav-group')),
-        chipCount: s.querySelectorAll('.bb-wall-side-left .bb-wall-notice-chip').length,
-        hasRightRail: Boolean(s.querySelector('.bb-wall-side-right .bb-wall-nav-group')),
-        rect: { top: Math.round(r.top), bottom: Math.round(r.bottom), h: Math.round(r.height) }
+        hasLeftRail: Boolean(s.querySelector('.bb-wall-side-left')),
+        hasRightRail: Boolean(s.querySelector('.bb-wall-side-right')),
+        headerTagCount: c.querySelectorAll('.bb-wall-header-main .bb-wall-header-tags .bb-wall-header-tag').length,
+        headerCounterText: c.querySelector('.bb-notice-dialog-actions .bb-wall-header-counter')?.textContent?.trim() || '',
+        rect: { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }
       };
     });
-    const topHint = document.querySelector('.bb-wall-boundary--top');
-    const bottomHint = document.querySelector('.bb-wall-boundary--bottom');
+    const expectedW = Math.round(Math.min(1180, window.innerWidth - 48));
+    const expectedH = Math.round(Math.min(window.innerHeight * 0.84, 800, window.innerHeight - 48));
     const bgPost1Stashed = Boolean(document.querySelector('.main-container__center section.c-section[id="post___bb_bg_${sn1}"]'));
     return {
       wallOpen: wall.classList.contains('bb-open'),
       slotCount: slots.length,
       cards,
+      expectedW,
+      expectedH,
+      refW: refRect ? Math.round(refRect.width) : null,
+      refH: refRect ? Math.round(refRect.height) : null,
+      viewportW: window.innerWidth,
       viewportH: window.innerHeight,
-      topHintVisible: topHint.classList.contains('bb-visible'),
-      topHintText: topHint.textContent.trim(),
-      bottomHintVisible: bottomHint.classList.contains('bb-visible'),
       bgPost1Stashed
     };
   })()`);
@@ -314,13 +344,14 @@ export async function run(ctx) {
   assert(openState.wallOpen, 'Notification wall opened cleanly');
   assert(openState.slotCount === 3, `Deduplicated & filtered into exactly 3 independent cards (got ${openState.slotCount})`);
   assert(openState.cards[0].active && openState.cards[0].hasSplitLeft && openState.cards[0].hasSplitRight, 'Card 0 rendered real Co.php split-pane layout');
-  assert(!openState.cards[0].cardHasInjectedStripOrNav, 'Card 0 interior (.bb-notice-dialog-card) has ZERO injected strip or nav elements');
-  assert(openState.cards[0].chipCount === 3 && openState.cards[0].hasRightRail, `Card 0 external left/right rails rendered 3 merged chips + nav (got chips=${openState.cards[0].chipCount})`);
+  assert(Math.abs(openState.cards[0].rect.w - openState.expectedW) <= 2, `Card 0 width (${openState.cards[0].rect.w}px) matches unsqueezed preview width (${openState.expectedW}px)`);
+  assert(Math.abs(openState.cards[0].rect.h - openState.expectedH) <= 2, `Card 0 height (${openState.cards[0].rect.h}px) matches unsqueezed preview height (${openState.expectedH}px)`);
+  assert(!openState.cards[0].hasLeftRail && !openState.cards[0].hasRightRail, 'Both left and right external rails removed completely');
+  assert(openState.cards[0].headerTagCount === 3, `Card 0 header shows 3 inline notification tags after title (got ${openState.cards[0].headerTagCount})`);
+  assert(openState.cards[0].headerCounterText === '1 / 3', `Card 0 header shows inline counter "1 / 3" left of open-link (got "${openState.cards[0].headerCounterText}")`);
   assert(openState.cards[1].hasSplitLeft && !openState.cards[1].active, 'Card 1 lazily preloaded in background');
   assert(openState.cards[2].hasSkeleton, 'Card 2 stayed lazy (skeleton) while Card 0 is active');
   assert(openState.cards[1].rect.top < openState.viewportH && openState.cards[1].rect.top > openState.cards[0].rect.bottom, `Card 1 peeks cleanly at bottom (top=${openState.cards[1].rect.top}px < vh=${openState.viewportH}px)`);
-  assert(openState.topHintVisible && openState.topHintText.includes('1 / 3'), `Top boundary hint shown ("${openState.topHintText}")`);
-  assert(!openState.bottomHintVisible, 'Bottom boundary hint hidden on Card 0');
   assert(openState.bgPost1Stashed, 'Conflicting background post ID was quarantined while Card 0 is active');
 
   const dupsCard0 = await countDuplicateForumIds();
@@ -329,9 +360,24 @@ export async function run(ctx) {
   await screenshot('harness/.artifacts/wall_light_card0.png');
 
   // -------------------------------------------------------
-  // 5. Click bottom peeking Card 1 + mid-transition sampling
+  // 4b. Top click on Card 0 must NOT close wall & must trigger top overscroll
   // -------------------------------------------------------
-  await realClick('.bb-notice-wall-slot[data-bb-wall-slot="1"] .bb-wall-peek-label');
+  const topClickX = Math.round(openState.viewportW / 2);
+  const topClickY = Math.max(8, Math.round(openState.cards[0].rect.top / 2));
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: topClickX, y: topClickY, button: 'left', clickCount: 1 });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: topClickX, y: topClickY, button: 'left', clickCount: 1 });
+  await sleep(120);
+  const topOverscrollState = await evalJs(`(() => ({
+    wallOpen: document.querySelector('.bb-notice-wall-backdrop').classList.contains('bb-open'),
+    topOverscrollActive: document.querySelector('.bb-wall-overscroll--top').classList.contains('bb-overscroll-active')
+  }))()`);
+  assert(topOverscrollState.wallOpen, 'Clicking top zone above Card 0 did NOT close the wall');
+  assert(topOverscrollState.topOverscrollActive, 'Clicking top zone above Card 0 triggered circular gray top overscroll');
+
+  // -------------------------------------------------------
+  // 5. Click bottom centered next switch pill + mid-transition sampling
+  // -------------------------------------------------------
+  await realClick('.bb-wall-edge-btn--next');
   const samples = [];
   for (const wait of [50, 100, 250, 600]) {
     await sleep(wait);
@@ -356,8 +402,6 @@ export async function run(ctx) {
       c2Top: Math.round(c2.getBoundingClientRect().top),
       c2Loaded: Boolean(c2.querySelector('.bb-notice-dialog-body .bb-x-left')),
       vh: window.innerHeight,
-      topHintVisible: document.querySelector('.bb-wall-boundary--top').classList.contains('bb-visible'),
-      bottomHintVisible: document.querySelector('.bb-wall-boundary--bottom').classList.contains('bb-visible'),
       bgPost1Restored: Boolean(document.querySelector('.main-container__center section.c-section[id="post_${sn1}"]')),
       bgPost2Stashed: Boolean(document.querySelector('.main-container__center section.c-section[id="post___bb_bg_${sn2}"]'))
     };
@@ -366,7 +410,6 @@ export async function run(ctx) {
   assert(card1State.c0Bottom > 0 && card1State.c0Bottom < card1State.c1Top, `Card 0 peeks cleanly at top (bottom=${card1State.c0Bottom}px)`);
   assert(card1State.c2Top < card1State.vh && card1State.c2Top > card1State.c1Bottom, `Card 2 peeks cleanly at bottom (top=${card1State.c2Top}px)`);
   assert(card1State.c2Loaded, 'Card 2 lazily loaded once Card 1 became active');
-  assert(!card1State.topHintVisible && !card1State.bottomHintVisible, 'Both boundary hints hidden on middle card');
   assert(card1State.bgPost1Restored && card1State.bgPost2Stashed, 'Background ID quarantine swapped cleanly from Card 0 to Card 1');
 
   const dupsCard1 = await countDuplicateForumIds();
@@ -382,23 +425,37 @@ export async function run(ctx) {
   await screenshot('harness/.artifacts/wall_dark_card1.png');
 
   // -------------------------------------------------------
-  // 7. ArrowDown to Card 2 (last card) & rapid navigation
+  // 7. Side-zone wheel scroll -> Card 2 & bottom circular gray overscroll
   // -------------------------------------------------------
-  await realKey('ArrowDown');
+  const sideX = Math.max(10, Math.round(openState.cards[0].rect.left / 2));
+  const sideY = Math.round(openState.viewportH / 2);
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: sideX, y: sideY, deltaX: 0, deltaY: 120 });
   await sleep(450);
-  const card2State = await evalJs(`(() => {
-    const c2 = document.querySelector('.bb-notice-wall-slot[data-bb-wall-slot="2"] .bb-wall-card');
-    const bottomHint = document.querySelector('.bb-wall-boundary--bottom');
-    return {
-      c2Active: c2.classList.contains('bb-wall-card--active'),
-      bottomHintVisible: bottomHint.classList.contains('bb-visible'),
-      bottomHintText: bottomHint.textContent.trim()
-    };
-  })()`);
-  assert(card2State.c2Active, 'ArrowDown switched to Card 2');
-  assert(card2State.bottomHintVisible && card2State.bottomHintText.includes('已經到底了'), `Bottom boundary hint shown ("${card2State.bottomHintText}")`);
+  const card2State = await evalJs(`(() => ({
+    c2Active: document.querySelector('.bb-notice-wall-slot[data-bb-wall-slot="2"] .bb-wall-card').classList.contains('bb-wall-card--active')
+  }))()`);
+  assert(card2State.c2Active, 'Wheel scroll down on left side zone switched from Card 1 to Card 2');
 
-  // Rapid clicks up/down
+  // Wheel scroll down again at bottom -> triggers circular gray bottom overscroll (does not close)
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: sideX, y: sideY, deltaX: 0, deltaY: 120 });
+  await sleep(150);
+  const bottomOverscrollState = await evalJs(`(() => ({
+    wallOpen: document.querySelector('.bb-notice-wall-backdrop').classList.contains('bb-open'),
+    bottomOverscrollActive: document.querySelector('.bb-wall-overscroll--bottom').classList.contains('bb-overscroll-active')
+  }))()`);
+  assert(bottomOverscrollState.wallOpen, 'Wheel scroll past bottom did NOT close wall');
+  assert(bottomOverscrollState.bottomOverscrollActive, 'Wheel scroll past bottom triggered circular gray bottom overscroll');
+  await screenshot('harness/.artifacts/wall_overscroll_bottom.png');
+
+  // Click bottom zone below Card 2 -> must NOT close wall
+  const bottomClickY = Math.min(openState.viewportH - 8, Math.round((openState.cards[0].rect.bottom + openState.viewportH) / 2));
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: topClickX, y: bottomClickY, button: 'left', clickCount: 1 });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: topClickX, y: bottomClickY, button: 'left', clickCount: 1 });
+  await sleep(120);
+  const afterBottomClick = await evalJs(`document.querySelector('.bb-notice-wall-backdrop').classList.contains('bb-open')`);
+  assert(afterBottomClick, 'Clicking bottom zone below last card did NOT close the wall');
+
+  // Rapid keyboard navigation
   await realKey('ArrowUp');
   await sleep(60);
   await realKey('ArrowUp');
@@ -411,13 +468,14 @@ export async function run(ctx) {
   assert(dupsAfterRapid.length === 0, 'Zero duplicate DOM IDs after rapid navigation');
 
   // -------------------------------------------------------
-  // 8. Close with Escape + mid-transition sampling + ID restore
+  // 8. Close by clicking left/right side zone + mid-transition sampling + ID restore
   // -------------------------------------------------------
-  await realKey('Escape');
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: sideX, y: sideY, button: 'left', clickCount: 1 });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: sideX, y: sideY, button: 'left', clickCount: 1 });
   for (const wait of [50, 150, 350]) {
     await sleep(wait);
     const isOpen = await evalJs(`document.querySelector('.bb-notice-wall-backdrop').classList.contains('bb-open')`);
-    assert(!isOpen, `Wall remained closed at +${wait}ms after Escape`);
+    assert(!isOpen, `Wall remained closed at +${wait}ms after side-zone click`);
   }
 
   const afterClose = await evalJs(`(() => {
@@ -427,9 +485,36 @@ export async function run(ctx) {
       document.querySelector('.main-container__center section.c-section[id="post_${sn2}"]'),
       document.querySelector('.main-container__center section.c-section[id="post_${sn3}"]')
     ].every(Boolean);
-    return { leakedStashed, bgRestored };
+    const pill = document.querySelector('.bb-unread-wall-pill');
+    return {
+      leakedStashed,
+      bgRestored,
+      recentVisible: pill.classList.contains('bb-visible'),
+      recentMode: pill.classList.contains('bb-unread-wall-pill--recent'),
+      recentText: pill.querySelector('.bb-unread-wall-pill-text')?.textContent?.trim()
+    };
   })()`);
   assert(afterClose.leakedStashed === 0 && afterClose.bgRestored, 'All background post IDs restored cleanly with zero leaked stashed IDs');
+  assert(afterClose.recentVisible && afterClose.recentMode && afterClose.recentText === '最近通知 (2/3)', `Closed wall collapsed to subtle recent pill "最近通知 (2/3)" (got "${afterClose.recentText}")`);
+
+  // Reopen from recent pill -> resumes at Card 1 (2/3) with zero extra API calls
+  const apiBeforeResume = apiCallCount;
+  await realClick('.bb-unread-wall-pill-text');
+  await sleep(450);
+  const resumedState = await evalJs(`(() => ({
+    open: document.querySelector('.bb-notice-wall-backdrop').classList.contains('bb-open'),
+    counter: document.querySelector('.bb-wall-card--active .bb-wall-header-counter')?.textContent?.trim()
+  }))()`);
+  assert(apiCallCount === apiBeforeResume, 'Reopening from recent pill did NOT re-fetch notification API');
+  assert(resumedState.open && resumedState.counter === '2 / 3', `Reopened directly on Card 1 "2 / 3" (got "${resumedState.counter}")`);
+
+  // Close & dismiss recent pill with ×
+  await realKey('Escape');
+  await sleep(250);
+  await realClick('.bb-unread-wall-pill-dismiss');
+  await sleep(200);
+  const pillDismissed = await evalJs(`!document.querySelector('.bb-unread-wall-pill').classList.contains('bb-visible')`);
+  assert(pillDismissed, 'Clicking × dismissed the recent pill cleanly');
 
   // -------------------------------------------------------
   // 9. Empty state check (API returns only excluded / read items)
