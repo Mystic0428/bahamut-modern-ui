@@ -158,7 +158,10 @@
               <span class="bb-blk-cache-count" id="blkCacheCount">已快取 0 人（偵測到 0 人）</span>
               <span class="bb-blk-cache-status" id="blkCacheStatus" aria-live="polite"></span>
             </div>
-            <button type="button" class="bb-btn-secondary" id="blkClearCacheBtn">清除偵測快取</button>
+            <div class="bb-blk-cache-actions">
+              <button type="button" class="bb-btn-accent" id="blkViewListBtn">黑名單列表</button>
+              <button type="button" class="bb-btn-secondary" id="blkClearCacheBtn">清除快取</button>
+            </div>
           </div>
         </div>
       </section>
@@ -188,6 +191,34 @@
       </a>
     </footer>
   </div>
+
+  <!-- Detected Blacklist Dialog -->
+  <dialog class="bb-blk-dialog" id="blkListDialog" aria-labelledby="blkDialogTitle">
+    <div class="bb-blk-dialog-card">
+      <header class="bb-blk-dialog-head">
+        <div class="bb-blk-dialog-title-wrap">
+          <h2 class="bb-blk-dialog-title" id="blkDialogTitle">已偵測到的黑名單</h2>
+          <span class="bb-blk-dialog-count" id="blkDialogCount">0</span>
+        </div>
+        <button type="button" class="bb-blk-dialog-close" id="blkDialogCloseBtn" title="關閉 (Esc)" aria-label="關閉">✕</button>
+      </header>
+      <div class="bb-blk-dialog-search-wrap" id="blkDialogSearchWrap" hidden>
+        <input
+          type="search"
+          class="bb-blk-dialog-search"
+          id="blkDialogSearch"
+          placeholder="搜尋帳號、暱稱、看板或文章標題…"
+          autocomplete="off"
+        />
+      </div>
+      <div class="bb-blk-dialog-body" id="blkDialogBody"></div>
+      <footer class="bb-blk-dialog-foot">
+        <span class="bb-blk-dialog-hint" id="blkDialogHint">點擊帳號可開小屋，點擊來源可跳回原樓層</span>
+        <button type="button" class="bb-btn-secondary" id="blkDialogDoneBtn">關閉</button>
+      </footer>
+    </div>
+  </dialog>
+
   <script src="blacklist-core.js"></script>
   <script src="popup.js"></script>
 </body>

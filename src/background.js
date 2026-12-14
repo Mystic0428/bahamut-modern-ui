@@ -177,7 +177,7 @@ const blacklistQueue = BLK_CORE.createSerialQueue({
   getIntervalMs: () => blkSettingsCache.requestInterval
 });
 
-async function handleBlacklistCheckUser(uid) {
+async function handleBlacklistCheckUser(uid, meta = null) {
   const settings = await getBlacklistSettings();
   if (!settings.enabled) {
     return { ok: true, entry: { s: 'unknown', reason: 'disabled' } };
@@ -217,7 +217,7 @@ async function handleBlacklistCheckUser(uid) {
     let savedEntry = null;
     await mutateBlacklistCache((curr) => {
       const next = { ...curr };
-      savedEntry = BLK_CORE.buildCacheEntry(parsed.s, next[key], Date.now());
+      savedEntry = BLK_CORE.buildCacheEntry(parsed.s, next[key], Date.now(), meta);
       next[key] = savedEntry;
       return next;
     });
@@ -229,6 +229,22 @@ async function handleBlacklistCheckUser(uid) {
     return { ok: true, entry: cleanEntry, cached: true };
   }
   return { ok: true, entry: entry || { s: 'unknown' }, cached: false };
+}
+
+async function handleBlacklistBackfillMeta(uid, meta) {
+  const key = BLK_CORE.normalizeUidKey(uid);
+  if (!key || !meta) return { ok: false };
+  let updated = null;
+  await mutateBlacklistCache((curr) => {
+    const existing = curr[key];
+    if (!existing || existing.s !== 'blocked') return undefined;
+    if (existing.w && existing.n && existing.u) return undefined;
+    const next = { ...curr };
+    updated = BLK_CORE.buildCacheEntry('blocked', existing, existing.t, meta);
+    next[key] = updated;
+    return next;
+  });
+  return { ok: true, entry: updated };
 }
 
 async function handleBlacklistMigrateLegacy(legacySettings, legacyCache) {
@@ -287,7 +303,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
 
   if (msg?.type === 'bb:blk-check-user') {
-    handleBlacklistCheckUser(msg.uid)
+    handleBlacklistCheckUser(msg.uid, msg.meta || null)
+      .then((res) => sendResponse(res))
+      .catch((err) => sendResponse({ ok: false, error: String(err) }));
+    return true;
+  }
+
+  if (msg?.type === 'bb:blk-backfill-meta') {
+    handleBlacklistBackfillMeta(msg.uid, msg.meta || null)
       .then((res) => sendResponse(res))
       .catch((err) => sendResponse({ ok: false, error: String(err) }));
     return true;

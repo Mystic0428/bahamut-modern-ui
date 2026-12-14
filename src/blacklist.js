@@ -308,13 +308,99 @@
     });
   }
 
-  const inFlightKeys = new Set();
+  function getPageBoardAndTitle(el) {
+    const dialog = el?.closest?.('.bb-notice-dialog-card');
+    if (dialog) {
+      const dialogTitle = dialog.querySelector('.bb-notice-dialog-title')?.textContent?.trim() || '';
+      const dialogUrl = dialog.querySelector('.bb-notice-dialog-ext')?.href || location.href;
+      return { title: dialogTitle, board: '', baseUrl: dialogUrl };
+    }
 
-  function requestUserCheck(uidKey, rawUid, currentUid) {
+    const h1 =
+      document.querySelector('.bb-x-thread-h1')?.textContent?.trim() ||
+      document.querySelector('.c-post__header__title')?.textContent?.trim() ||
+      '';
+    const rawDocTitle = document.title || '';
+    const boardMatch = rawDocTitle.match(/@(.+?)\s+哈啦板/);
+    const board =
+      boardMatch?.[1]?.trim() ||
+      document.querySelector('.BH-menuE a[href*="B.php"]')?.textContent?.trim() ||
+      '';
+    const fallbackTitle = rawDocTitle.replace(/\s*@.+$/, '').trim();
+    return {
+      title: h1 || fallbackTitle,
+      board,
+      baseUrl: location.href
+    };
+  }
+
+  function buildTargetUrl(baseUrl, anchorId) {
+    try {
+      const u = new URL(baseUrl, location.href);
+      u.hash = anchorId ? `#${anchorId}` : '';
+      return u.toString();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function buildFloorMeta(section, rawUid) {
+    const { title, board, baseUrl } = getPageBoardAndTitle(section);
+    const nick =
+      section.querySelector('.bb-x-header .bb-x-name')?.textContent?.trim() ||
+      section.querySelector('.c-post__header__author a.username')?.textContent?.trim() ||
+      '';
+    const floorAttr = section.querySelector('.floor')?.getAttribute('data-floor');
+    const floorText = section.querySelector('.floor')?.textContent?.trim() || '';
+    const loc = floorAttr ? `${floorAttr} 樓` : floorText || '';
+    const floorHref = section.querySelector('.floor')?.href || '';
+    const url = floorHref && /^https:\/\/forum\.gamer\.com\.tw\//i.test(floorHref)
+      ? floorHref
+      : buildTargetUrl(baseUrl, section.id || '');
+    return {
+      u: rawUid,
+      n: nick,
+      w: { url, title, board, loc }
+    };
+  }
+
+  function buildReplyMeta(replyItem, rawUid) {
+    const section = replyItem.closest('section.c-section');
+    const { title, board, baseUrl } = getPageBoardAndTitle(replyItem);
+    const nick = replyItem.querySelector('a.reply-content__user')?.textContent?.trim() || '';
+    const floorAttr = section?.querySelector('.floor')?.getAttribute('data-floor');
+    const loc = floorAttr ? `${floorAttr} 樓留言` : '留言';
+    const commentEl = replyItem.id?.startsWith('Commendcontent_')
+      ? replyItem
+      : replyItem.querySelector('[id^="Commendcontent_"]');
+    const url = buildTargetUrl(baseUrl, commentEl?.id || section?.id || '');
+    return {
+      u: rawUid,
+      n: nick,
+      w: { url, title, board, loc }
+    };
+  }
+
+  const inFlightKeys = new Set();
+  const backfilledKeys = new Set();
+
+  function maybeBackfillMeta(uidKey, rawUid, cached, meta) {
+    if (!cached || cached.s !== 'blocked' || !meta) return;
+    if (cached.w && cached.n && cached.u) return;
+    if (backfilledKeys.has(uidKey)) return;
+    backfilledKeys.add(uidKey);
+    chrome.runtime.sendMessage({ type: 'bb:blk-backfill-meta', uid: rawUid, meta }, (res) => {
+      if (!chrome.runtime.lastError && res?.entry) {
+        cache[uidKey] = res.entry;
+      }
+    });
+  }
+
+  function requestUserCheck(uidKey, rawUid, currentUid, meta) {
     if (inFlightKeys.has(uidKey)) return;
     inFlightKeys.add(uidKey);
 
-    chrome.runtime.sendMessage({ type: 'bb:blk-check-user', uid: rawUid }, (response) => {
+    chrome.runtime.sendMessage({ type: 'bb:blk-check-user', uid: rawUid, meta }, (response) => {
       inFlightKeys.delete(uidKey);
       if (chrome.runtime.lastError || !response?.ok) {
         log('背景偵測失敗', rawUid, chrome.runtime.lastError?.message || response?.error);
@@ -359,6 +445,9 @@
       if (cached && isCacheValid(cached, settings.cacheHours)) {
         applyEntryToFloor(section, cached);
         section.dataset.bbBlkFloorState = 'done';
+        if (cached.s === 'blocked' && (!cached.w || !cached.n || !cached.u)) {
+          maybeBackfillMeta(uidKey, rawUid, cached, buildFloorMeta(section, rawUid));
+        }
         continue;
       }
 
@@ -366,7 +455,9 @@
         continue;
       }
       section.dataset.bbBlkFloorState = 'pending';
-      if (!toCheck.has(uidKey)) toCheck.set(uidKey, rawUid);
+      if (!toCheck.has(uidKey)) {
+        toCheck.set(uidKey, { rawUid, meta: buildFloorMeta(section, rawUid) });
+      }
     }
 
     const replies = [];
@@ -383,6 +474,9 @@
       if (cached && isCacheValid(cached, settings.cacheHours)) {
         applyEntryToReply(item, cached);
         item.dataset.bbBlkReplyState = 'done';
+        if (cached.s === 'blocked' && (!cached.w || !cached.n || !cached.u)) {
+          maybeBackfillMeta(uidKey, rawUid, cached, buildReplyMeta(item, rawUid));
+        }
         continue;
       }
 
@@ -390,11 +484,13 @@
         continue;
       }
       item.dataset.bbBlkReplyState = 'pending';
-      if (!toCheck.has(uidKey)) toCheck.set(uidKey, rawUid);
+      if (!toCheck.has(uidKey)) {
+        toCheck.set(uidKey, { rawUid, meta: buildReplyMeta(item, rawUid) });
+      }
     }
 
-    for (const [uidKey, rawUid] of toCheck.entries()) {
-      requestUserCheck(uidKey, rawUid, currentUid);
+    for (const [uidKey, item] of toCheck.entries()) {
+      requestUserCheck(uidKey, item.rawUid, currentUid, item.meta);
     }
   }
 

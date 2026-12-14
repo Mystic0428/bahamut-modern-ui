@@ -89,14 +89,57 @@
     return { s: 'ok' };
   }
 
-  function buildCacheEntry(status, previousEntry, nowMs = Date.now()) {
+  function cleanStr(value, maxLen) {
+    if (typeof value !== 'string') return '';
+    const trimmed = value.replace(/\s+/g, ' ').trim();
+    if (!trimmed) return '';
+    return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
+  }
+
+  function sanitizeWhere(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {};
+    const urlStr = cleanStr(raw.url, 320);
+    if (urlStr && /^https:\/\/forum\.gamer\.com\.tw\//i.test(urlStr)) {
+      out.url = urlStr;
+    }
+    const title = cleanStr(raw.title, 100);
+    if (title) out.title = title;
+    const board = cleanStr(raw.board, 40);
+    if (board) out.board = board;
+    const loc = cleanStr(raw.loc, 40);
+    if (loc) out.loc = loc;
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
+  function sanitizeMeta(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {};
+    const u = cleanStr(raw.u, 64);
+    if (u) out.u = u;
+    const n = cleanStr(raw.n, 64);
+    if (n) out.n = n;
+    const w = sanitizeWhere(raw.w);
+    if (w) out.w = w;
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
+  function buildCacheEntry(status, previousEntry, nowMs = Date.now(), meta = null) {
     const entry = { s: status, t: nowMs };
     if (status === 'blocked') {
-      const prevFirst =
-        previousEntry && previousEntry.s === 'blocked'
-          ? previousEntry.f || previousEntry.t
-          : null;
+      const wasBlocked = Boolean(previousEntry && previousEntry.s === 'blocked');
+      const prevFirst = wasBlocked ? previousEntry.f || previousEntry.t : null;
       entry.f = Number.isFinite(prevFirst) ? prevFirst : nowMs;
+
+      const cleanMeta = sanitizeMeta(meta);
+      const prevMeta = wasBlocked ? sanitizeMeta(previousEntry) : null;
+      const u = cleanMeta?.u || prevMeta?.u;
+      const n = cleanMeta?.n || prevMeta?.n;
+      // Preserve where first detected; backfill if missing
+      const w = prevMeta?.w || cleanMeta?.w;
+      if (u) entry.u = u;
+      if (n) entry.n = n;
+      if (w) entry.w = w;
     }
     return entry;
   }
@@ -115,6 +158,10 @@
     const out = { s: raw.s, t: raw.t };
     if (raw.s === 'blocked') {
       out.f = Number.isFinite(raw.f) ? raw.f : raw.t;
+      const meta = sanitizeMeta(raw);
+      if (meta?.u) out.u = meta.u;
+      if (meta?.n) out.n = meta.n;
+      if (meta?.w) out.w = meta.w;
     }
     return out;
   }
@@ -141,6 +188,21 @@
         if (entry.s === 'blocked') candidates.push(entry.f || entry.t);
         const valid = candidates.filter((v) => Number.isFinite(v));
         next.f = valid.length > 0 ? Math.min(...valid) : next.t;
+
+        const u = newer.u || current.u || entry.u;
+        const n = newer.n || current.n || entry.n;
+        const earliest =
+          current.s === 'blocked' && entry.s === 'blocked'
+            ? (current.f || current.t) <= (entry.f || entry.t)
+              ? current
+              : entry
+            : current.s === 'blocked'
+              ? current
+              : entry;
+        const w = earliest.w || current.w || entry.w;
+        if (u) next.u = u;
+        if (n) next.n = n;
+        if (w) next.w = w;
       }
       merged[key] = next;
     };
@@ -157,6 +219,26 @@
     }
 
     return merged;
+  }
+
+  function getBlockedList(cacheObj) {
+    if (!cacheObj || typeof cacheObj !== 'object') return [];
+    const list = [];
+    for (const [rawKey, rawEntry] of Object.entries(cacheObj)) {
+      const key = normalizeUidKey(rawKey);
+      const entry = sanitizeCacheEntry(rawEntry);
+      if (!key || !entry || entry.s !== 'blocked') continue;
+      list.push({
+        key,
+        uid: entry.u || key,
+        nick: entry.n || '',
+        detectedAt: entry.f || entry.t,
+        lastCheckedAt: entry.t,
+        where: entry.w || null
+      });
+    }
+    list.sort((a, b) => b.detectedAt - a.detectedAt || b.lastCheckedAt - a.lastCheckedAt);
+    return list;
   }
 
   function formatTime(ms) {
@@ -271,6 +353,7 @@
     buildCacheEntry,
     isCacheValid,
     mergeCacheEntries,
+    getBlockedList,
     formatTime,
     formatBadgeText,
     formatBadgeTitle,

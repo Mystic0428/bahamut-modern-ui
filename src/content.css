@@ -293,10 +293,180 @@ html[data-theme="dark"] .baha_quicktool .quicktool.iconbtn.bb-quick-reply-btn {
 }
 
 /* =========================================================
- * Remove Related Reading ("延伸閱讀")
+ * Related Reading ("延伸閱讀") — Modern Card Style
+ * Positioned cleanly below the bottom auto-pager bar, aligned with .bb-x-card
  * ========================================================= */
-section.c-section:has(> .c-section__main.popular) {
+.main-container__center > section.c-section:has(> .c-section__main.popular) {
+  display: block !important;
+  margin: 14px 7px 20px 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.main-container__center > section.c-section:has(> .c-section__main.popular)::before,
+.main-container__center > section.c-section:has(> .c-section__main.popular)::after {
   display: none !important;
+}
+
+.main-container__center .c-section__main.popular {
+  width: 100% !important;
+  float: none !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  padding: 16px 18px 18px !important;
+  background: #ffffff !important;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .main-container__center .c-section__main.popular {
+  background: #232325 !important;
+  border-color: #343438 !important;
+}
+
+.main-container__center .c-section__main.popular .popular__title {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin: 0 0 14px 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+  color: #111827 !important;
+}
+
+html[data-theme="dark"] .main-container__center .c-section__main.popular .popular__title {
+  color: #f4f4f5 !important;
+}
+
+.main-container__center .c-section__main.popular .popular__title::before {
+  content: "" !important;
+  display: inline-block !important;
+  width: 3px !important;
+  height: 15px !important;
+  border-radius: 999px !important;
+  background: #117e96 !important;
+  flex-shrink: 0 !important;
+}
+
+html[data-theme="dark"] .main-container__center .c-section__main.popular .popular__title::before {
+  background: #38bdf8 !important;
+}
+
+.main-container__center .c-section__main.popular .row {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.main-container__center .c-section__main.popular .row::before,
+.main-container__center .c-section__main.popular .row::after {
+  display: none !important;
+}
+
+.main-container__center .c-section__main.popular .popular__item {
+  width: auto !important;
+  max-width: none !important;
+  float: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.main-container__center .c-section__main.popular .popular__item > a {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  width: 100% !important;
+  height: 100% !important;
+  text-decoration: none !important;
+  color: inherit !important;
+}
+
+.main-container__center .c-section__main.popular .popular__item .img {
+  position: relative !important;
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 4 / 3 !important;
+  margin: 0 !important;
+  border-radius: 9px !important;
+  overflow: hidden !important;
+  background-color: #f2f3f5 !important;
+  border: 1px solid rgba(0, 0, 0, 0.06) !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="dark"] .main-container__center .c-section__main.popular .popular__item .img {
+  background-color: #18181b !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
+}
+
+.main-container__center .c-section__main.popular .popular__item .img > img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+  transition: transform 0.22s ease !important;
+}
+
+.main-container__center .c-section__main.popular .popular__item > a:hover .img > img {
+  transform: scale(1.04) !important;
+}
+
+.main-container__center .c-section__main.popular .popular__item .img .tag {
+  position: absolute !important;
+  top: 6px !important;
+  left: 6px !important;
+  z-index: 2 !important;
+  padding: 2px 7px !important;
+  margin: 0 !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  color: #ffffff !important;
+  background: rgba(17, 24, 39, 0.78) !important;
+  backdrop-filter: blur(4px) !important;
+}
+
+.main-container__center .c-section__main.popular .popular__item .name {
+  margin: 0 !important;
+  padding: 0 2px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1.45 !important;
+  color: #1f2937 !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  transition: color 0.14s ease !important;
+}
+
+html[data-theme="dark"] .main-container__center .c-section__main.popular .popular__item .name {
+  color: #e4e4e7 !important;
+}
+
+.main-container__center .c-section__main.popular .popular__item > a:hover .name {
+  color: #117e96 !important;
+}
+
+html[data-theme="dark"] .main-container__center .c-section__main.popular .popular__item > a:hover .name {
+  color: #38bdf8 !important;
+}
+
+@media (max-width: 768px) {
+  .main-container__center .c-section__main.popular .row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
 }
 
 /* =========================================================
