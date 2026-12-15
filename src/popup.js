@@ -315,11 +315,51 @@ chrome.storage.sync.get(
   }
 );
 
+const recovery = document.getElementById('blkRecovery');
+const summary = document.getElementById('blkRecoverySummary');
+const info = document.getElementById('blkRecoveryInfo');
+const actions = document.getElementById('blkRecoveryActions');
+const review = document.getElementById('blkReview');
+const cancel = document.getElementById('blkCancel');
+const confirmImport = document.getElementById('blkImport');
+const { SHARED_CACHE_KEY, SHARED_IMPORT_KEY } = BLK_CORE;
+
+function showRecovery(confirming) {
+  actions.hidden = false;
+  review.hidden = confirming;
+  cancel.hidden = confirmImport.hidden = !confirming;
+  info.textContent = confirming
+    ? `舊資料沒有標記所屬帳號。請確認是 ${cacheOwner} 的紀錄，只能匯入一次。保留目前結果與來源，雙方都偵測到黑單時採用較早的首次偵測時間。原始備份會保留。`
+    : `目前帳號為 ${cacheOwner}。可從本機備份補回舊紀錄，不會重新查詢或自動反黑。`;
+}
+
+review.onclick = () => showRecovery(true);
+cancel.onclick = () => showRecovery(false);
+confirmImport.onclick = async () => {
+  const version = cacheVersion;
+  actions.hidden = true;
+  blkClearCacheBtn.disabled = true;
+  info.textContent = '正在匯入…';
+  const result = await chrome.runtime.sendMessage({ type: 'bb:blk-import-shared', owner: cacheOwner })
+    .catch(() => null);
+  if (version !== cacheVersion) return;
+  blkClearCacheBtn.disabled = false;
+  if (!result?.ok) {
+    showRecovery(false);
+    info.textContent = '無法匯入。請重新開啟面板，確認登入帳號與本機儲存空間。';
+    return;
+  }
+  recovery.hidden = false;
+  summary.textContent = `已匯入至 ${cacheOwner}`;
+  info.textContent = `新增 ${result.added} 人，補回 ${result.earlier} 人的首次偵測時間。舊版備份已保留。`;
+};
+
 let cacheOwner = '';
 let cacheVersion = 0;
 async function refreshAccount() {
   const version = ++cacheVersion;
   cacheOwner = '';
+  recovery.hidden = true;
   closeBlacklistDialog();
   blkDialogBody.replaceChildren();
   renderCacheCount({});
@@ -328,10 +368,17 @@ async function refreshAccount() {
   if (!owner || version !== cacheVersion) return;
   cacheOwner = owner;
   const key = BLK_CORE.cacheKey(owner);
-  const res = await chrome.storage.local.get(key);
+  const res = await chrome.storage.local.get([key, SHARED_CACHE_KEY, SHARED_IMPORT_KEY]);
   if (version !== cacheVersion) return;
   renderCacheCount(res[key]);
   blkClearCacheBtn.disabled = blkDetectedLink.disabled = false;
+  if (!res[SHARED_IMPORT_KEY] && res[SHARED_CACHE_KEY]) {
+    const { total, blocked } = BLK_CORE.recoverSharedCache({}, res[SHARED_CACHE_KEY]);
+    if (!total) return;
+    summary.textContent = `舊版快取 ${total} 人（偵測到 ${blocked} 人）`;
+    showRecovery(false);
+    recovery.hidden = false;
+  }
 }
 
 chrome.cookies.onChanged.addListener(({ cookie }) => {
@@ -340,6 +387,7 @@ chrome.cookies.onChanged.addListener(({ cookie }) => {
 void refreshAccount();
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === 'local' && changes[SHARED_IMPORT_KEY] && !actions.hidden) recovery.hidden = true;
   const key = BLK_CORE.cacheKey(cacheOwner);
   if (areaName === 'local' && key && changes[key]) {
     renderCacheCount(changes[key].newValue);

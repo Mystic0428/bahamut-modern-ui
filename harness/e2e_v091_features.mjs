@@ -106,7 +106,11 @@ export async function run(ctx) {
     // Test the list without initiating shop requests or blocking real authors.
     const now = Date.now();
     chrome.storage.local.set({
-      bb_blacklist_cache: { unowned: { s: 'blocked', t: now } },
+      bb_blacklist_cache: {
+        unowned: { s: 'blocked', t: 100 },
+        normal_user: { s: 'blocked', t: 100 },
+        legacy_user: { s: 'blocked', t: 100, f: 50 }
+      },
       'bb_blacklist_cache:fixtureb': { other: { s: 'blocked', t: now } },
       'bb_blacklist_cache:fixturea': {
         alessia_fan: {
@@ -257,11 +261,59 @@ export async function run(ctx) {
   await switchOwner('');
   assert(await popup.evalJs("document.getElementById('blkDetectedLink').disabled") && await count() === '0',
     'Logged out users cannot view unowned records');
+  assert(await popup.evalJs('blkRecovery.hidden'), 'No recovery when logged out');
   await switchOwner('FixtureA');
   assert(await count() === '3', 'A cache survives B clear and logout');
   await popup.evalJs("chrome.tabs.query({url:'https://forum.gamer.com.tw/*'}).then(([tab]) => chrome.tabs.sendMessage(tab.id,{type:'bb:open-blk-list-dialog'}))");
   await sleep(250);
   assert(await evalJs("document.querySelectorAll('.bb-blk-list-item').length === 2"), 'A list restored');
+  if (await evalJs("location.pathname === '/B.php'")) {
+    const click = async id => {
+      const point = await popup.evalJs(`(() => {
+        const el = document.getElementById('${id}');
+        el.scrollIntoView({block:'center'});
+        const r = el.getBoundingClientRect();
+        return r.width && r.height && r.right <= innerWidth && {x:r.x+r.width/2, y:r.y+r.height/2};
+      })()`);
+      assert(point, id + ' fits the popup');
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+        await popup.send('Input.dispatchMouseEvent', {type, ...point, button:'left', clickCount:1});
+      }
+    };
+    const snapshot = () => popup.evalJs("chrome.storage.local.get(null)");
+    const before = await snapshot();
+    assert(await popup.evalJs("!blkRecovery.hidden && /3.*3/.test(blkRecoverySummary.textContent)"), 'Old counts visible');
+    await click('blkReview');
+    await popup.screenshot('harness/.artifacts/recovery-confirm.png');
+    await click('blkCancel');
+    for (const ms of [50, 100, 250, 1100]) {
+      await sleep(ms);
+      assert(await popup.evalJs("blkImport.hidden && !blkReview.hidden") && await count() === '3', 'Cancel leaves A unchanged');
+    }
+    await click('blkReview');
+    await switchOwner('FixtureB');
+    const sendImport = owner => popup.evalJs(`chrome.runtime.sendMessage({type:'bb:blk-import-shared',owner:'${owner}'})`);
+    assert(await popup.evalJs('blkImport.hidden') && !(await sendImport('fixturea')).ok, 'Switch invalidates confirmation');
+    await switchOwner('FixtureA');
+    await click('blkReview');
+    await click('blkImport');
+    await sleep(400);
+    const after = await snapshot();
+    const a = after['bb_blacklist_cache:fixturea'];
+    assert(await count() === '4' && a.unowned.t === 100 && a.normal_user.s === 'ok' &&
+      a.legacy_user.f === 50 && a.legacy_user.t === before['bb_blacklist_cache:fixturea'].legacy_user.t,
+      'Only missing records and earlier dates imported');
+    assert(JSON.stringify(before.bb_blacklist_cache) === JSON.stringify(after.bb_blacklist_cache), 'Backup preserved');
+    await popup.screenshot('harness/.artifacts/recovery-result.png');
+    assert(!(await sendImport('fixturea')).ok, 'Repeated import rejected');
+    await switchOwner('FixtureB');
+    assert(await popup.evalJs('blkRecovery.hidden') && !(await sendImport('fixtureb')).ok && await count() === '0',
+      'Backup cannot be reassigned to another account');
+    await switchOwner('FixtureA');
+    await popup.evalJs("chrome.tabs.query({url:'https://forum.gamer.com.tw/*'}).then(([tab]) => chrome.tabs.sendMessage(tab.id,{type:'bb:open-blk-list-dialog'}))");
+    await sleep(250);
+    assert(await evalJs("document.querySelectorAll('.bb-blk-list-item').length === 3"), 'Restored users visible');
+  }
   await cdp.send('Target.closeTarget', { targetId });
 
   // Close page-level dialog and sample post-close
