@@ -4,7 +4,7 @@
  * 2. Free drag (zero edge-snapping), click vs drag isolation (<5px click, >=5px drag), dismiss button isolation,
  *    viewport & .main-nav clamping, chrome.storage.local reload persistence & cross-tab real-time sync
  * 3. Wall card header tags distinguish new (colorful) vs old cached (neutral gray) notifications,
- *    preserving click-to-jump highlight on old gray comment tags + legacy sessionStorage fallback
+ *    preserving click-to-jump highlight on old gray comment tags + rejection of unowned sessionStorage data
  * 4. Wall Prev/Next edge switch buttons distinguish new (teal) vs old (neutral gray) target cards (light & dark)
  * 5. Sticker/emoji popover open -> wheel outside or inside overflowing popover does NOT switch cards
  * 6. Clicking overflowing sticker outside card bounds (including synchronous sticker.js hide/destroy) does NOT
@@ -565,27 +565,9 @@ export async function run(ctx) {
   await reloadDone;
   await sleep(1200);
 
-  // Verify legacy cache loaded in recent pill at saved drag position, and renders gray old tag
-  const legacyRecentCheck = await evalJs(`(() => {
-    const p = document.querySelector('.bb-unread-wall-pill');
-    const r = p.getBoundingClientRect();
-    return {
-      visible: p.classList.contains('bb-visible'),
-      recentMode: p.classList.contains('bb-unread-wall-pill--recent'),
-      left: Math.round(r.left),
-      top: Math.round(r.top)
-    };
-  })()`);
-  assert(legacyRecentCheck.visible && legacyRecentCheck.recentMode, 'Legacy sessionStorage cache restored recent pill after reload');
-  await realClick('.bb-unread-wall-pill-text', { scrollIntoView: false });
-  await sleep(600);
-  const legacyTagOld = await evalJs(`Boolean(document.querySelector('.bb-notice-wall-slot[data-bb-wall-slot="0"] .bb-wall-header-tag--old'))`);
-  assert(legacyTagOld, 'Legacy sessionStorage cache entry without isNew defaults to neutral gray (--old)');
-  await realKey('Escape');
-  await sleep(200);
-  await realClick('.bb-unread-wall-pill-dismiss', { scrollIntoView: false });
-  await sleep(180);
-
+  const rejectedLegacy = await evalJs(`sessionStorage.getItem('bb_unread_wall_cache_v1') === null &&
+    !document.querySelector('.bb-unread-wall-pill--recent.bb-visible')`);
+  assert(rejectedLegacy, 'Discard unowned legacy notifications after reload');
   await mountAndShowBadge('5');
   const afterReloadPos = await evalJs(`(() => {
     const r = document.querySelector('.bb-unread-wall-pill').getBoundingClientRect();
@@ -1023,7 +1005,7 @@ export async function run(ctx) {
   await sleep(220);
 
   // 7c. Truly zero cards (clear sessionStorage cache, reload, API returns ONLY non-single-floor items) -> shows status card with megaphone SVG
-  await evalJs(`sessionStorage.removeItem('bb_unread_wall_cache_v1')`);
+  await evalJs(`sessionStorage.removeItem('bb_unread_wall_cache_v2')`);
   const reload2Done = new Promise((resolve) => {
     const t = setTimeout(resolve, 15000);
     cdp.on('Page.loadEventFired', () => {

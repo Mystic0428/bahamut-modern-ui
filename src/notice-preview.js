@@ -863,9 +863,11 @@
     });
 
     const WALL_BACKDROP_SELECTOR = '.bb-notice-wall-backdrop';
-    const WALL_CACHE_KEY = 'bb_unread_wall_cache_v1';
+    const WALL_CACHE_KEY = 'bb_unread_wall_cache_v2';
     const WALL_CACHE_MAX_ITEMS = 10;
-    const wallSyncChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('bb-unread-wall-sync') : null;
+    let wallOwner = '';
+    let sawAccountCookie = false;
+    let wallSyncChannel = null;
     let wallOpen = false;
     let wallSessionId = 0;
     let items = [];
@@ -922,6 +924,7 @@
     }
 
     function saveWallCache() {
+      if (!wallOwner) return;
       try {
         if (cachedWallItems.length === 0 || cachedDismissed) {
           sessionStorage.removeItem(WALL_CACHE_KEY);
@@ -929,7 +932,7 @@
         }
         sessionStorage.setItem(
           WALL_CACHE_KEY,
-          JSON.stringify({ items: cachedWallItems, lastIndex: cachedLastIndex })
+          JSON.stringify({ owner: wallOwner, items: cachedWallItems, lastIndex: cachedLastIndex })
         );
       } catch (_) {}
     }
@@ -939,14 +942,53 @@
         const raw = sessionStorage.getItem(WALL_CACHE_KEY);
         if (!raw) return;
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed?.items) && parsed.items.length > 0) {
-          cachedWallItems = parsed.items.map(normalizeCachedWallItem).filter(Boolean);
+        if (!wallOwner || parsed?.owner !== wallOwner) {
+          sessionStorage.removeItem(WALL_CACHE_KEY);
+          return;
+        }
+        if (Array.isArray(parsed.items) && parsed.items.length > 0) {
+          cachedWallItems = parsed.items.slice(0, WALL_CACHE_MAX_ITEMS).map(normalizeCachedWallItem).filter(Boolean);
           cachedLastIndex = Math.max(0, Math.min(cachedWallItems.length - 1, Number(parsed.lastIndex) || 0));
           cachedDismissed = false;
         }
       } catch (_) {}
     }
-    loadWallCache();
+
+    // The native navigation fills in the account asynchronously. Never attribute
+    // the previous document's notifications to a newly signed-in account.
+    function readWallOwner() {
+      const navUid = document.querySelector('.main-nav .member-popover__account')?.textContent.trim().toLowerCase();
+      const cookieUid = /(?:^|;\s*)BAHAID=[^;]+/.test(document.cookie) ? S.resolveMyUserId().toLowerCase() : '';
+      if (cookieUid) sawAccountCookie = true;
+      if (sawAccountCookie && !cookieUid) return '';
+      if (navUid && cookieUid && navUid !== cookieUid) return '';
+      const uid = navUid || cookieUid;
+      return /^[a-z0-9_]+$/.test(uid) ? uid : '';
+    }
+
+    function refreshWallOwner() {
+      const uid = readWallOwner();
+      if (uid === wallOwner) return;
+      wallSyncChannel?.close();
+      wallSyncChannel = null;
+      if (wallOwner) {
+        try { sessionStorage.removeItem(WALL_CACHE_KEY); } catch (_) {}
+      }
+      wallOwner = uid;
+      cachedWallItems = [];
+      cachedLastIndex = 0;
+      cachedDismissed = false;
+      consumedBadgeSignature = null;
+      closeWall();
+      if (uid) {
+        loadWallCache();
+        if (typeof BroadcastChannel === 'function') {
+          wallSyncChannel = new BroadcastChannel('bb-unread-wall-sync:' + uid);
+          wallSyncChannel.addEventListener('message', receiveWallSync);
+        }
+      }
+      syncPillVisibility();
+    }
 
     // --- Unread badge observer (zero polling) ---
     function findUnreadBadge() {
@@ -997,7 +1039,7 @@
         return;
       }
 
-      if (cachedWallItems.length > 0 && !cachedDismissed) {
+      if (wallOwner && cachedWallItems.length > 0 && !cachedDismissed) {
         pillBtn.classList.add('bb-unread-wall-pill--recent');
         pillTextEl.textContent = `最近通知 (${cachedLastIndex + 1}/${cachedWallItems.length})`;
         pillBtn.setAttribute('aria-label', `重新開啟最近通知（第 ${cachedLastIndex + 1} / ${cachedWallItems.length} 則）`);
@@ -1034,16 +1076,12 @@
       syncPillVisibility();
     }
 
-    function mergeIntoRecentCache(newItems, { resetDismissed = true, allowEmptyIncoming = false } = {}) {
-      const hasIncoming = Array.isArray(newItems) && newItems.length > 0;
-      if (!hasIncoming && !allowEmptyIncoming) return cachedWallItems;
+    function mergeIntoRecentCache(newItems) {
       const byKey = new Map();
-      if (hasIncoming) {
-        for (const item of newItems) {
-          const normalized = normalizeCachedWallItem(item);
-          if (normalized?.key && !byKey.has(normalized.key)) {
-            byKey.set(normalized.key, normalized);
-          }
+      for (const item of newItems) {
+        const normalized = normalizeCachedWallItem(item);
+        if (normalized?.key && !byKey.has(normalized.key)) {
+          byKey.set(normalized.key, normalized);
         }
       }
       for (const oldItem of cachedWallItems) {
@@ -1056,7 +1094,7 @@
       }
       cachedWallItems = Array.from(byKey.values()).slice(0, WALL_CACHE_MAX_ITEMS);
       cachedLastIndex = 0;
-      if (resetDismissed && cachedWallItems.length > 0) {
+      if (cachedWallItems.length > 0) {
         cachedDismissed = false;
       }
       saveWallCache();
@@ -1068,18 +1106,16 @@
       return cachedWallItems;
     }
 
-    if (wallSyncChannel) {
-      wallSyncChannel.addEventListener('message', (event) => {
-        const msg = event?.data;
-        if (!msg || msg.type !== 'wall-synced') return;
-        if (Array.isArray(msg.items) && msg.items.length > 0) {
-          cachedWallItems = msg.items.map(normalizeCachedWallItem).filter(Boolean).slice(0, WALL_CACHE_MAX_ITEMS);
-          cachedLastIndex = 0;
-          saveWallCache();
-        }
-        window.dispatchEvent(new CustomEvent('bb:clear-notice-badge', { detail: { broadcast: false } }));
-        syncPillVisibility();
-      });
+    function receiveWallSync(event) {
+      refreshWallOwner();
+      if (!wallOwner || event.currentTarget !== wallSyncChannel) return;
+      const msg = event.data;
+      if (msg?.type !== 'wall-synced' || !Array.isArray(msg.items) || !msg.items.length) return;
+      cachedWallItems = msg.items.map(normalizeCachedWallItem).filter(Boolean).slice(0, WALL_CACHE_MAX_ITEMS);
+      cachedLastIndex = 0;
+      saveWallCache();
+      window.dispatchEvent(new CustomEvent('bb:clear-notice-badge', { detail: { broadcast: false } }));
+      syncPillVisibility();
     }
 
     function inferSwitchNameFromNativeItem(li, url, msgText) {
@@ -1096,6 +1132,8 @@
     }
 
     function syncCacheFromNativeNotificationTab() {
+      refreshWallOwner();
+      if (!wallOwner) return;
       const listEl = document.querySelector('#notificationTab ul');
       if (!listEl) return;
       const liNodes = Array.from(listEl.querySelectorAll(':scope > li.member-service__item')).slice(0, 15);
@@ -1160,11 +1198,23 @@
       }
     }
 
+    try { sessionStorage.removeItem('bb_unread_wall_cache_v1'); } catch (_) {}
+    refreshWallOwner();
+    if (!wallOwner && document.readyState === 'complete') loadWallCache();
+    window.addEventListener('load', () => {
+      refreshWallOwner();
+      if (!wallOwner) loadWallCache();
+    }, { once: true });
+    window.addEventListener('pageshow', refreshWallOwner);
+    window.addEventListener('focus', refreshWallOwner);
+    document.addEventListener('visibilitychange', refreshWallOwner);
+    window.cookieStore?.addEventListener('change', refreshWallOwner);
     attachBadgeObserver();
     attachNativeNoticeTabObserver();
     const navEl = document.querySelector('.main-nav');
     if (navEl) {
       const navObserver = new MutationObserver(() => {
+        refreshWallOwner();
         if (!observedBadgeEl || !observedBadgeEl.isConnected) {
           attachBadgeObserver();
         }
@@ -1184,11 +1234,12 @@
     }
 
     function extractNotificationList(payload) {
-      if (Array.isArray(payload)) return payload;
-      if (Array.isArray(payload?.data?.list)) return payload.data.list;
-      if (Array.isArray(payload?.data)) return payload.data;
-      if (Array.isArray(payload?.list)) return payload.list;
-      return [];
+      if (payload?.error) throw new Error('通知服務回傳錯誤');
+      const list = payload?.data?.list;
+      if (!Array.isArray(list) || list.some(item =>
+        typeof item?.url !== 'string' || !URL.canParse(item.url) || typeof item.new !== 'boolean'
+      )) throw new Error('通知資料格式異常');
+      return list;
     }
 
     function parseSingleFloorNoticeTarget(item) {
@@ -1683,7 +1734,8 @@
       }
 
       activeIndex = clamped;
-      cachedLastIndex = activeIndex;
+      const historyIndex = cachedWallItems.findIndex(item => item.key === slots[activeIndex].item.key);
+      if (historyIndex >= 0) cachedLastIndex = historyIndex;
       saveWallCache();
       clearOverscrollFeedback();
 
@@ -1978,12 +2030,13 @@
     }
 
     async function openWall({ forceFetch = false } = {}) {
+      refreshWallOwner();
       const singleDialogClose = document.querySelector(
         '.bb-notice-dialog-backdrop.bb-open:not(.bb-notice-wall-backdrop) .bb-modal-close'
       );
       if (singleDialogClose) singleDialogClose.click();
 
-      const useCachedResume = !forceFetch && !hasFreshUnreadToFetch() && cachedWallItems.length > 0 && !cachedDismissed;
+      const useCachedResume = wallOwner && !forceFetch && !hasFreshUnreadToFetch() && cachedWallItems.length > 0 && !cachedDismissed;
       const badgeState = readUnreadBadgeState();
       const sessionId = ++wallSessionId;
       wallOpen = true;
@@ -2001,20 +2054,22 @@
         const res = await fetch(NOTIFICATION_API_URL, { credentials: 'include' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const payload = await res.json();
+        refreshWallOwner();
         if (sessionId !== wallSessionId || !wallOpen) return;
+
+        const rawList = extractNotificationList(payload);
+        const newSingleFloor = parseAndMergeNotifications(rawList, { onlyNew: true });
+        const otherNewCount = countUnsupportedNewNotifications(rawList);
 
         if (badgeState.hasUnread) {
           consumedBadgeSignature = badgeState.signature;
         }
         window.dispatchEvent(new CustomEvent('bb:clear-notice-badge', { detail: { broadcast: true } }));
 
-        const rawList = extractNotificationList(payload);
-        const newSingleFloor = parseAndMergeNotifications(rawList, { onlyNew: true });
-        const otherNewCount = countUnsupportedNewNotifications(rawList);
-
         if (newSingleFloor.length > 0) {
-          const combined = mergeIntoRecentCache(newSingleFloor, { resetDismissed: true });
-          renderWallCards(combined, {
+          const recent = mergeIntoRecentCache(newSingleFloor);
+          // Only history is capped. Keep every unread floor in this open wall.
+          renderWallCards(newSingleFloor.length > recent.length ? newSingleFloor : recent, {
             initialIndex: 0,
             otherNewCount,
             hasNewSingleFloor: true
@@ -2025,10 +2080,7 @@
         // Zero unread single-floor notices (already read elsewhere, or unread was non-single-floor):
         // Fall back to recent read single-floor notices from API + existing cache instead of blocking with an empty dialog.
         const recentSingleFloor = parseAndMergeNotifications(rawList, { onlyNew: false });
-        const fallbackItems = mergeIntoRecentCache(recentSingleFloor, {
-          resetDismissed: true,
-          allowEmptyIncoming: true
-        });
+        const fallbackItems = mergeIntoRecentCache(recentSingleFloor);
 
         if (fallbackItems.length > 0) {
           renderWallCards(fallbackItems, {
