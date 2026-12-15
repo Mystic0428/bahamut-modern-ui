@@ -707,6 +707,31 @@
     }
   });
 
+  // 1b. Hide open Tippy instances inside a notice preview / wall backdrop (called from isolated world)
+  window.addEventListener('bb:hide-dialog-tippies', (event) => {
+    const selector = event?.detail?.backdropSelector;
+    const backdrop = selector ? document.querySelector(selector) : null;
+    const roots = new Set();
+    if (backdrop) {
+      backdrop.querySelectorAll('[data-tippy-root]').forEach((r) => roots.add(r));
+      backdrop.querySelectorAll('[aria-expanded="true"]').forEach((el) => {
+        try {
+          el._tippy?.hide?.();
+        } catch (_) {}
+      });
+    }
+    document.querySelectorAll('[data-tippy-root]').forEach((r) => {
+      if (r.querySelector('.baha_gif, .add-gif_box')) {
+        roots.add(r);
+      }
+    });
+    for (const root of roots) {
+      try {
+        root._tippy?.hide?.();
+      } catch (_) {}
+    }
+  });
+
   // 2. Refresh hidden CSRF/double-post tokens on document.frm from newly fetched C.php HTML
   function applyFormTokens(tokens) {
     const frm = document.forms?.frm || document.querySelector('form[name="frm"]');

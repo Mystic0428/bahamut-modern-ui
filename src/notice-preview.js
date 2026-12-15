@@ -8,6 +8,82 @@
   if (!S) return;
 
   const NOTICE_PREVIEW_KEY = 'bb_notice_preview';
+  const INTERACTIVE_POPOVER_SELECTOR = '.baha_gif, .add-gif_box, .dropdown-menu, .tippy-option-menu';
+  const INTERACTIVE_EVENT_TARGET_SELECTOR =
+    '.bb-notice-dialog-card, .bb-wall-edge-btn, [data-tippy-root], .tippy-box, .baha_gif, .add-gif_box';
+
+  function eventHitsSelector(event, selector) {
+    if (!event) return false;
+    const target = event.target;
+    if (target && typeof target.closest === 'function' && target.closest(selector)) {
+      return true;
+    }
+    if (typeof event.composedPath === 'function') {
+      const path = event.composedPath();
+      for (const node of path) {
+        if (node && node.nodeType === 1 && typeof node.matches === 'function' && node.matches(selector)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function isTippyBoxOpen(box) {
+    if (!box || !box.isConnected) return false;
+    if (box.getAttribute('data-state') === 'hidden') return false;
+    const cs = getComputedStyle(box);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    return true;
+  }
+
+  function findOpenInteractiveTippies(rootBackdrop) {
+    const openRoots = new Set();
+    if (rootBackdrop) {
+      rootBackdrop.querySelectorAll('[data-tippy-root]').forEach((root) => {
+        const box = root.querySelector('.tippy-box');
+        if (!isTippyBoxOpen(box)) return;
+        if (box.querySelector(INTERACTIVE_POPOVER_SELECTOR)) {
+          openRoots.add(root);
+        }
+      });
+    }
+    document.querySelectorAll('[data-tippy-root]').forEach((root) => {
+      if (openRoots.has(root)) return;
+      const box = root.querySelector('.tippy-box');
+      if (!isTippyBoxOpen(box)) return;
+      if (box.querySelector('.baha_gif, .add-gif_box')) {
+        openRoots.add(root);
+      }
+    });
+    return Array.from(openRoots);
+  }
+
+  function hasOpenInteractivePopover(rootBackdrop) {
+    if (document.querySelector('dialog.dialogify[open]')) return true;
+    return findOpenInteractiveTippies(rootBackdrop).length > 0;
+  }
+
+  function hideOpenPopoversInBackdrop(rootBackdrop, backdropSelector) {
+    if (backdropSelector) {
+      window.dispatchEvent(
+        new CustomEvent('bb:hide-dialog-tippies', { detail: { backdropSelector } })
+      );
+    }
+    const remaining = findOpenInteractiveTippies(rootBackdrop);
+    for (const root of remaining) {
+      const box = root.querySelector('.tippy-box');
+      if (box) {
+        box.setAttribute('data-state', 'hidden');
+      }
+      try {
+        root._tippy?.hide?.();
+      } catch (_) {}
+      if (root.isConnected) {
+        root.remove();
+      }
+    }
+  }
   const {
     renderTwitterPost,
     attachModalWheelLock,
@@ -190,7 +266,10 @@
       }
     }
 
+    const SINGLE_DIALOG_SELECTOR = '.bb-notice-dialog-backdrop:not(.bb-notice-wall-backdrop)';
+
     function openDialog(urlStr, fallbackTitle) {
+      hideOpenPopoversInBackdrop(backdrop, SINGLE_DIALOG_SELECTOR);
       restoreQuarantinedBackgroundPosts({ syncComments: true, clearDialog: true });
       titleEl.textContent = fallbackTitle || '載入通知中…';
       extLinkEl.href = urlStr;
@@ -200,6 +279,7 @@
     }
 
     function closeDialog() {
+      hideOpenPopoversInBackdrop(backdrop, SINGLE_DIALOG_SELECTOR);
       restoreQuarantinedBackgroundPosts({ syncComments: true, clearDialog: true });
       backdrop.classList.remove('bb-open');
       activeRequestId++;
@@ -210,15 +290,48 @@
     // Close on click (not mousedown) so the click event doesn't fall through to body
     // and trigger Bahamut's global click handler that closes .notice-popover!
     let mousedownOnBackdrop = false;
+    let suppressBackdropClickForPopover = false;
+
+    window.addEventListener(
+      'mousedown',
+      (e) => {
+        if (!backdrop.classList.contains('bb-open')) return;
+        suppressBackdropClickForPopover = false;
+        if (!backdrop.contains(e.target)) return;
+        if (eventHitsSelector(e, INTERACTIVE_EVENT_TARGET_SELECTOR)) return;
+        if (hasOpenInteractivePopover(backdrop)) {
+          suppressBackdropClickForPopover = true;
+        }
+      },
+      true
+    );
 
     backdrop.addEventListener('mousedown', (e) => {
       e.stopPropagation();
+      if (suppressBackdropClickForPopover) {
+        mousedownOnBackdrop = false;
+        hideOpenPopoversInBackdrop(backdrop, SINGLE_DIALOG_SELECTOR);
+        return;
+      }
+      if (eventHitsSelector(e, INTERACTIVE_EVENT_TARGET_SELECTOR)) {
+        mousedownOnBackdrop = false;
+        return;
+      }
       mousedownOnBackdrop = e.target === backdrop;
     });
 
     backdrop.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (mousedownOnBackdrop && e.target === backdrop) {
+      if (suppressBackdropClickForPopover) {
+        suppressBackdropClickForPopover = false;
+        mousedownOnBackdrop = false;
+        return;
+      }
+      if (
+        mousedownOnBackdrop &&
+        e.target === backdrop &&
+        !eventHitsSelector(e, INTERACTIVE_EVENT_TARGET_SELECTOR)
+      ) {
         closeDialog();
       }
       mousedownOnBackdrop = false;
@@ -236,6 +349,11 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && backdrop.classList.contains('bb-open')) {
         if (document.querySelector('dialog.dialogify[open]')) return;
+        if (hasOpenInteractivePopover(backdrop)) {
+          e.preventDefault();
+          hideOpenPopoversInBackdrop(backdrop, SINGLE_DIALOG_SELECTOR);
+          return;
+        }
         closeDialog();
       }
     });
@@ -479,16 +597,17 @@
       ForumCommentGp: { label: '留言獲推', tone: 'comment-gp' }
     };
 
-    // 1. Floating trigger pill (top-right)
+    // 1. Floating trigger pill (top-right by default, freely draggable)
     const pillBtn = document.createElement('button');
     pillBtn.type = 'button';
     pillBtn.className = 'bb-unread-wall-pill';
     pillBtn.setAttribute('aria-label', '開啟未讀通知動態牆');
     pillBtn.innerHTML = `
       <span class="bb-unread-wall-pill-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
-          <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12.6826 3.77795C12.4053 3.60103 12.0562 3.5819 11.7597 3.72535L5.53397 6.70913H2.4163C1.89031 6.70913 1.45996 7.13948 1.45996 7.66547V16.3442C1.45996 16.8702 1.89031 17.3006 2.4163 17.3006H5.53397L11.7597 20.2844C11.8888 20.3465 12.0323 20.38 12.171 20.38C12.3479 20.38 12.5248 20.3322 12.6826 20.2318C12.9599 20.0548 13.1273 19.7536 13.1273 19.4237V4.58606C13.1273 4.25612 12.9599 3.95009 12.6826 3.77795V3.77795Z"/>
+          <path d="M18.9524 12.1716C18.9524 10.1908 17.7727 8.41649 15.9542 7.64483C15.4528 7.43348 14.8778 7.6694 14.6664 8.16582C14.4551 8.66716 14.691 9.24222 15.1874 9.45357C16.2835 9.91558 16.9863 10.9821 16.9863 12.1716C16.9863 13.361 16.2933 14.403 15.2218 14.87C14.7254 15.0862 14.4993 15.6662 14.7156 16.1626C14.8778 16.5312 15.2366 16.7524 15.615 16.7524C15.7477 16.7524 15.8804 16.7278 16.0082 16.6689C17.7924 15.8874 18.9474 14.118 18.9474 12.1667L18.9524 12.1716Z"/>
+          <path d="M17.9988 5.34954C17.4975 5.13819 16.9224 5.37411 16.7111 5.87053C16.4997 6.37187 16.7307 6.94693 17.2321 7.15828C19.2522 8.0135 20.5596 9.98443 20.5596 12.1815C20.5596 14.3785 19.2816 16.3052 17.3009 17.1752C16.8045 17.3914 16.5784 17.9714 16.7946 18.4678C16.9568 18.8364 17.3156 19.0576 17.6941 19.0576C17.8268 19.0576 17.9595 19.033 18.0873 18.9741C20.7807 17.7895 22.5256 15.1256 22.5256 12.1815C22.5256 9.23734 20.7463 6.51441 17.9988 5.34954Z"/>
         </svg>
       </span>
       <span class="bb-unread-wall-pill-text"></span>
@@ -497,6 +616,213 @@
     document.body.appendChild(pillBtn);
     const pillTextEl = pillBtn.querySelector('.bb-unread-wall-pill-text');
     const pillDismissEl = pillBtn.querySelector('.bb-unread-wall-pill-dismiss');
+
+    // --- Free drag & cross-tab position persistence ---
+    const PILL_POS_STORAGE_KEY = 'bb_unread_wall_pill_pos_v1';
+    const PILL_DRAG_THRESHOLD_PX = 5;
+    let savedPillPos = null;
+    let pillDragState = null;
+    let suppressNextPillClick = false;
+    let suppressPillClickTimer = null;
+
+    function normalizePillPos(raw) {
+      if (!raw || typeof raw !== 'object') return null;
+      const anchorX = raw.anchorX === 'left' || raw.anchorX === 'right' ? raw.anchorX : null;
+      const offsetX = Number(raw.offsetX);
+      const top = Number(raw.top);
+      if (!anchorX || !Number.isFinite(offsetX) || !Number.isFinite(top)) return null;
+      return {
+        anchorX,
+        offsetX: Math.max(0, Math.round(offsetX)),
+        top: Math.max(0, Math.round(top))
+      };
+    }
+
+    function getPillViewportBounds(width, height) {
+      const margin = 8;
+      const viewportW = document.documentElement.clientWidth || window.innerWidth;
+      const viewportH = document.documentElement.clientHeight || window.innerHeight;
+      let topObstacleBottom = 0;
+      for (const sel of ['.main-nav', '#BH-menu-path']) {
+        const el = document.querySelector(sel);
+        if (!el) continue;
+        const cs = getComputedStyle(el);
+        if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;
+        const r = el.getBoundingClientRect();
+        if (r.height > 0 && r.bottom > 0 && r.bottom <= 160) {
+          topObstacleBottom = Math.max(topObstacleBottom, Math.round(r.bottom));
+        }
+      }
+      const minTop = Math.max(52, topObstacleBottom + margin);
+      const maxTop = Math.max(minTop, viewportH - height - margin);
+      const minLeft = margin;
+      const maxLeft = Math.max(minLeft, viewportW - width - margin);
+      return { minLeft, maxLeft, minTop, maxTop, viewportW, viewportH };
+    }
+
+    function applySavedPillPosition() {
+      if (!savedPillPos) {
+        pillBtn.style.left = '';
+        pillBtn.style.right = '';
+        pillBtn.style.top = '';
+        return;
+      }
+      const width = pillBtn.offsetWidth || Math.round(pillBtn.getBoundingClientRect().width) || 160;
+      const height = pillBtn.offsetHeight || Math.round(pillBtn.getBoundingClientRect().height) || 36;
+      const { minLeft, maxLeft, minTop, maxTop, viewportW } = getPillViewportBounds(width, height);
+      const rawLeft =
+        savedPillPos.anchorX === 'right'
+          ? viewportW - width - savedPillPos.offsetX
+          : savedPillPos.offsetX;
+      const clampedLeft = Math.max(minLeft, Math.min(maxLeft, Math.round(rawLeft)));
+      const clampedTop = Math.max(minTop, Math.min(maxTop, Math.round(savedPillPos.top)));
+      pillBtn.style.left = `${clampedLeft}px`;
+      pillBtn.style.right = 'auto';
+      pillBtn.style.top = `${clampedTop}px`;
+    }
+
+    function savePillPosition(pos) {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        try {
+          chrome.storage.local.set({ [PILL_POS_STORAGE_KEY]: pos });
+        } catch (_) {}
+      }
+    }
+
+    function loadPillPosition() {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        try {
+          chrome.storage.local.get({ [PILL_POS_STORAGE_KEY]: null }, (res) => {
+            const nextPos = normalizePillPos(res?.[PILL_POS_STORAGE_KEY]);
+            savedPillPos = nextPos;
+            if (!pillDragState) {
+              applySavedPillPosition();
+            }
+          });
+        } catch (_) {}
+      }
+    }
+
+    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+      chrome.storage.onChanged.addListener((changes, areaName) => {
+        if (areaName === 'local' && Object.prototype.hasOwnProperty.call(changes, PILL_POS_STORAGE_KEY)) {
+          savedPillPos = normalizePillPos(changes[PILL_POS_STORAGE_KEY].newValue);
+          if (!pillDragState) {
+            applySavedPillPosition();
+          }
+        }
+      });
+    }
+
+    window.addEventListener('resize', () => {
+      if (!pillDragState && savedPillPos) {
+        applySavedPillPosition();
+      }
+    });
+
+    pillBtn.addEventListener('dragstart', (e) => {
+      e.preventDefault();
+    });
+
+    pillBtn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if (e.target.closest('.bb-unread-wall-pill-dismiss')) return;
+      const rect = pillBtn.getBoundingClientRect();
+      const inlineLeft = parseFloat(pillBtn.style.left);
+      const inlineTop = parseFloat(pillBtn.style.top);
+      const startLeft = Number.isFinite(inlineLeft)
+        ? inlineLeft
+        : pillBtn.offsetParent === null
+          ? pillBtn.offsetLeft
+          : Math.round(rect.left);
+      const startTop = Number.isFinite(inlineTop)
+        ? inlineTop
+        : pillBtn.offsetParent === null
+          ? pillBtn.offsetTop
+          : Math.round(rect.top);
+      pillDragState = {
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        startLeft,
+        startTop,
+        width: pillBtn.offsetWidth || Math.round(rect.width) || 160,
+        height: pillBtn.offsetHeight || Math.round(rect.height) || 36,
+        dragging: false,
+        lastLeft: startLeft,
+        lastTop: startTop
+      };
+      try {
+        pillBtn.setPointerCapture(e.pointerId);
+      } catch (_) {}
+    });
+
+    pillBtn.addEventListener('pointermove', (e) => {
+      if (!pillDragState || e.pointerId !== pillDragState.pointerId) return;
+      const dx = e.clientX - pillDragState.startClientX;
+      const dy = e.clientY - pillDragState.startClientY;
+      if (!pillDragState.dragging) {
+        if (Math.hypot(dx, dy) < PILL_DRAG_THRESHOLD_PX) return;
+        pillDragState.dragging = true;
+        pillBtn.classList.add('bb-dragging');
+      }
+      const { minLeft, maxLeft, minTop, maxTop } = getPillViewportBounds(
+        pillDragState.width,
+        pillDragState.height
+      );
+      const nextLeft = Math.max(minLeft, Math.min(maxLeft, Math.round(pillDragState.startLeft + dx)));
+      const nextTop = Math.max(minTop, Math.min(maxTop, Math.round(pillDragState.startTop + dy)));
+      pillDragState.lastLeft = nextLeft;
+      pillDragState.lastTop = nextTop;
+      pillBtn.style.left = `${nextLeft}px`;
+      pillBtn.style.right = 'auto';
+      pillBtn.style.top = `${nextTop}px`;
+    });
+
+    function finishPillDrag(e, { cancelled = false } = {}) {
+      if (!pillDragState || (e && e.pointerId !== pillDragState.pointerId)) return;
+      const state = pillDragState;
+      pillDragState = null;
+      try {
+        if (pillBtn.hasPointerCapture(state.pointerId)) {
+          pillBtn.releasePointerCapture(state.pointerId);
+        }
+      } catch (_) {}
+      pillBtn.classList.remove('bb-dragging');
+
+      if (!state.dragging) return;
+
+      suppressNextPillClick = true;
+      if (suppressPillClickTimer) clearTimeout(suppressPillClickTimer);
+      suppressPillClickTimer = setTimeout(() => {
+        suppressNextPillClick = false;
+        suppressPillClickTimer = null;
+      }, 0);
+
+      if (cancelled) {
+        applySavedPillPosition();
+        return;
+      }
+
+      const width = pillBtn.offsetWidth || state.width;
+      const height = pillBtn.offsetHeight || state.height;
+      const { minLeft, maxLeft, minTop, maxTop, viewportW } = getPillViewportBounds(width, height);
+      const finalLeft = Math.max(minLeft, Math.min(maxLeft, Math.round(state.lastLeft)));
+      const finalTop = Math.max(minTop, Math.min(maxTop, Math.round(state.lastTop)));
+      const distLeft = finalLeft;
+      const distRight = Math.max(0, viewportW - (finalLeft + width));
+      const nextPos =
+        distLeft <= distRight
+          ? { anchorX: 'left', offsetX: Math.round(distLeft), top: finalTop }
+          : { anchorX: 'right', offsetX: Math.round(distRight), top: finalTop };
+      savedPillPos = nextPos;
+      applySavedPillPosition();
+      savePillPosition(nextPos);
+    }
+
+    pillBtn.addEventListener('pointerup', (e) => finishPillDrag(e, { cancelled: false }));
+    pillBtn.addEventListener('pointercancel', (e) => finishPillDrag(e, { cancelled: true }));
+    loadPillPosition();
 
     // 2. Wall backdrop & stage
     const backdrop = document.createElement('div');
@@ -535,6 +861,7 @@
       goToIndex(activeIndex + 1);
     });
 
+    const WALL_BACKDROP_SELECTOR = '.bb-notice-wall-backdrop';
     const WALL_CACHE_KEY = 'bb_unread_wall_cache_v1';
     const WALL_CACHE_MAX_ITEMS = 10;
     const wallSyncChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('bb-unread-wall-sync') : null;
@@ -551,6 +878,47 @@
     let bottomOverscrollTimer = null;
     let lastWheelSwitchAt = 0;
     const quarantinedBgPosts = [];
+
+    function normalizeCachedWallItem(item) {
+      if (!item || typeof item !== 'object') return null;
+      const events = Array.isArray(item.events)
+        ? item.events.map((ev) => ({
+            ...ev,
+            isNew: ev?.isNew === true
+          }))
+        : [];
+      const isNew =
+        typeof item.isNew === 'boolean'
+          ? item.isNew
+          : events.some((ev) => ev.isNew === true);
+      return {
+        ...item,
+        events,
+        isNew
+      };
+    }
+
+    function markWallItemAsOld(item) {
+      const normalized = normalizeCachedWallItem(item);
+      if (!normalized) return null;
+      return {
+        ...normalized,
+        events: normalized.events.map((ev) => ({ ...ev, isNew: false })),
+        isNew: false
+      };
+    }
+
+    function buildWallItemsSignature(list) {
+      if (!Array.isArray(list)) return '';
+      return list
+        .map((it) => {
+          const evSig = (it?.events || [])
+            .map((ev) => `${ev?.type || ''}:${ev?.commentId || ''}:${ev?.isNew === true ? 1 : 0}`)
+            .join(',');
+          return `${it?.key || ''}|${it?.latestDate || ''}|${it?.isNew === true ? 1 : 0}|${evSig}`;
+        })
+        .join('||');
+    }
 
     function saveWallCache() {
       try {
@@ -571,7 +939,7 @@
         if (!raw) return;
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed?.items) && parsed.items.length > 0) {
-          cachedWallItems = parsed.items;
+          cachedWallItems = parsed.items.map(normalizeCachedWallItem).filter(Boolean);
           cachedLastIndex = Math.max(0, Math.min(cachedWallItems.length - 1, Number(parsed.lastIndex) || 0));
           cachedDismissed = false;
         }
@@ -624,6 +992,7 @@
         pillTextEl.textContent = `有 ${state.countText} 則未讀通知`;
         pillBtn.setAttribute('aria-label', `開啟未讀通知動態牆（有 ${state.countText} 則未讀通知）`);
         pillBtn.classList.toggle('bb-visible', !wallOpen);
+        if (savedPillPos && !pillDragState) applySavedPillPosition();
         return;
       }
 
@@ -632,6 +1001,7 @@
         pillTextEl.textContent = `最近通知 (${cachedLastIndex + 1}/${cachedWallItems.length})`;
         pillBtn.setAttribute('aria-label', `重新開啟最近通知（第 ${cachedLastIndex + 1} / ${cachedWallItems.length} 則）`);
         pillBtn.classList.toggle('bb-visible', !wallOpen);
+        if (savedPillPos && !pillDragState) applySavedPillPosition();
         return;
       }
 
@@ -667,13 +1037,17 @@
       if (!Array.isArray(newItems) || newItems.length === 0) return cachedWallItems;
       const byKey = new Map();
       for (const item of newItems) {
-        if (item?.key && !byKey.has(item.key)) {
-          byKey.set(item.key, item);
+        const normalized = normalizeCachedWallItem(item);
+        if (normalized?.key && !byKey.has(normalized.key)) {
+          byKey.set(normalized.key, normalized);
         }
       }
       for (const oldItem of cachedWallItems) {
         if (oldItem?.key && !byKey.has(oldItem.key)) {
-          byKey.set(oldItem.key, oldItem);
+          const downgraded = markWallItemAsOld(oldItem);
+          if (downgraded) {
+            byKey.set(downgraded.key, downgraded);
+          }
         }
       }
       cachedWallItems = Array.from(byKey.values()).slice(0, WALL_CACHE_MAX_ITEMS);
@@ -695,7 +1069,7 @@
         const msg = event?.data;
         if (!msg || msg.type !== 'wall-synced') return;
         if (Array.isArray(msg.items) && msg.items.length > 0) {
-          cachedWallItems = msg.items.slice(0, WALL_CACHE_MAX_ITEMS);
+          cachedWallItems = msg.items.map(normalizeCachedWallItem).filter(Boolean).slice(0, WALL_CACHE_MAX_ITEMS);
           cachedLastIndex = 0;
           saveWallCache();
         }
@@ -747,12 +1121,8 @@
       const parsed = parseAndMergeNotifications(rawFromDom, { onlyNew: false });
       if (parsed.length === 0) return;
 
-      const prevTopKey = cachedWallItems[0]?.key || '';
       const nextItems = parsed.slice(0, WALL_CACHE_MAX_ITEMS);
-      const changed =
-        nextItems.length !== cachedWallItems.length ||
-        nextItems[0]?.key !== prevTopKey ||
-        nextItems[0]?.latestDate !== cachedWallItems[0]?.latestDate;
+      const changed = buildWallItemsSignature(nextItems) !== buildWallItemsSignature(cachedWallItems);
 
       if (!changed) return;
 
@@ -776,7 +1146,12 @@
         noticeTabObserver = new MutationObserver(() => {
           syncCacheFromNativeNotificationTab();
         });
-        noticeTabObserver.observe(tabEl, { childList: true, subtree: true });
+        noticeTabObserver.observe(tabEl, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['class']
+        });
         syncCacheFromNativeNotificationTab();
       }
     }
@@ -843,6 +1218,7 @@
         const commentId = commentMatch ? commentMatch[1] : null;
         const messageText = stripHtmlToText(item.message || '');
 
+        const isNew = item.new === true;
         const eventObj = {
           type: switchName,
           meta: ALLOWED_SWITCH_META[switchName],
@@ -851,7 +1227,8 @@
           image: typeof item.image === 'string' ? item.image : '',
           notificationKey: item.notificationKey || '',
           url: parsed.toString(),
-          commentId
+          commentId,
+          isNew
         };
 
         let group = byFloorKey.get(floorKey);
@@ -865,6 +1242,7 @@
             events: [],
             highlightCommentIds: [],
             hasGroupedNewComment: false,
+            isNew: false,
             latestDate: eventObj.date,
             fallbackTitle: messageText.slice(0, 64) || '未讀通知'
           };
@@ -872,6 +1250,9 @@
         }
 
         group.events.push(eventObj);
+        if (isNew) {
+          group.isNew = true;
+        }
         if (commentId && !group.highlightCommentIds.includes(commentId)) {
           group.highlightCommentIds.push(commentId);
           if (!/#comment\d+/i.test(group.openUrl)) {
@@ -1268,6 +1649,10 @@
       const prevSlot = slots[activeIndex];
       const changed = clamped !== activeIndex;
 
+      if (changed) {
+        hideOpenPopoversInBackdrop(backdrop, WALL_BACKDROP_SELECTOR);
+      }
+
       if (changed && prevSlot && prevSlot.state === 'loaded') {
         restoreBackgroundPosts({ syncFromBodyEl: prevSlot.bodyEl });
         stashSlotIds(prevSlot);
@@ -1298,8 +1683,14 @@
         slot.slotEl.setAttribute('aria-hidden', isActive ? 'false' : 'true');
       });
 
-      prevEdgeBtn.classList.toggle('bb-visible', activeIndex > 0);
-      nextEdgeBtn.classList.toggle('bb-visible', activeIndex < slots.length - 1);
+      const hasPrev = activeIndex > 0;
+      const hasNext = activeIndex < slots.length - 1;
+      const prevIsOld = hasPrev && slots[activeIndex - 1]?.item?.isNew !== true;
+      const nextIsOld = hasNext && slots[activeIndex + 1]?.item?.isNew !== true;
+      prevEdgeBtn.classList.toggle('bb-visible', hasPrev);
+      prevEdgeBtn.classList.toggle('bb-wall-edge-btn--old', prevIsOld);
+      nextEdgeBtn.classList.toggle('bb-visible', hasNext);
+      nextEdgeBtn.classList.toggle('bb-wall-edge-btn--old', nextIsOld);
 
       const sessionId = wallSessionId;
       const currentSlot = slots[activeIndex];
@@ -1324,9 +1715,13 @@
 
       for (const ev of visibleEvents) {
         const isJumpable = Boolean(ev.commentId);
+        const isNewTag = ev.isNew === true;
+        const toneClass = isNewTag
+          ? `bb-wall-tone-${ev.meta.tone}`
+          : 'bb-wall-tone-read bb-wall-header-tag--old';
         const tag = document.createElement(isJumpable ? 'button' : 'span');
         if (isJumpable) tag.type = 'button';
-        tag.className = `bb-wall-header-tag bb-wall-tone-${ev.meta.tone}${isJumpable ? ' bb-wall-header-tag--jump' : ''}`;
+        tag.className = `bb-wall-header-tag ${toneClass}${isJumpable ? ' bb-wall-header-tag--jump' : ''}`;
         tag.textContent = ev.meta.label;
         tag.title = ev.date ? `${ev.message || ev.meta.label}（${ev.date}）` : (ev.message || ev.meta.label);
 
@@ -1439,8 +1834,8 @@
       activeIndex = 0;
       trackEl.classList.add('bb-wall-no-anim');
       trackEl.style.transform = 'translate3d(0, 0, 0)';
-      prevEdgeBtn.classList.remove('bb-visible');
-      nextEdgeBtn.classList.remove('bb-visible');
+      prevEdgeBtn.classList.remove('bb-visible', 'bb-wall-edge-btn--old');
+      nextEdgeBtn.classList.remove('bb-visible', 'bb-wall-edge-btn--old');
       clearOverscrollFeedback();
 
       trackEl.innerHTML = `
@@ -1487,8 +1882,8 @@
       activeIndex = 0;
       trackEl.classList.add('bb-wall-no-anim');
       trackEl.style.transform = 'translate3d(0, 0, 0)';
-      prevEdgeBtn.classList.remove('bb-visible');
-      nextEdgeBtn.classList.remove('bb-visible');
+      prevEdgeBtn.classList.remove('bb-visible', 'bb-wall-edge-btn--old');
+      nextEdgeBtn.classList.remove('bb-visible', 'bb-wall-edge-btn--old');
       clearOverscrollFeedback();
 
       trackEl.innerHTML = `
@@ -1513,6 +1908,7 @@
 
     function closeWall() {
       if (!wallOpen) return;
+      hideOpenPopoversInBackdrop(backdrop, WALL_BACKDROP_SELECTOR);
       const activeSlot = slots[activeIndex];
       restoreBackgroundPosts({
         syncFromBodyEl: activeSlot && activeSlot.state === 'loaded' ? activeSlot.bodyEl : null
@@ -1520,8 +1916,8 @@
       wallSessionId++;
       wallOpen = false;
       backdrop.classList.remove('bb-open');
-      prevEdgeBtn.classList.remove('bb-visible');
-      nextEdgeBtn.classList.remove('bb-visible');
+      prevEdgeBtn.classList.remove('bb-visible', 'bb-wall-edge-btn--old');
+      nextEdgeBtn.classList.remove('bb-visible', 'bb-wall-edge-btn--old');
       clearOverscrollFeedback();
       trackEl.innerHTML = '';
       items = [];
@@ -1608,6 +2004,15 @@
     pillBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      if (suppressNextPillClick) {
+        suppressNextPillClick = false;
+        if (suppressPillClickTimer) {
+          clearTimeout(suppressPillClickTimer);
+          suppressPillClickTimer = null;
+        }
+        return;
+      }
+      if (e.target.closest('.bb-unread-wall-pill-dismiss')) return;
       void openWall();
     });
 
@@ -1622,9 +2027,30 @@
     }
 
     let mousedownOutsideZone = null;
+    let suppressBackdropActionForPopover = false;
+
+    window.addEventListener(
+      'mousedown',
+      (e) => {
+        if (!wallOpen) return;
+        suppressBackdropActionForPopover = false;
+        if (!backdrop.contains(e.target)) return;
+        if (eventHitsSelector(e, INTERACTIVE_EVENT_TARGET_SELECTOR)) return;
+        if (hasOpenInteractivePopover(backdrop)) {
+          suppressBackdropActionForPopover = true;
+        }
+      },
+      true
+    );
+
     backdrop.addEventListener('mousedown', (e) => {
       e.stopPropagation();
-      if (e.target.closest('.bb-notice-dialog-card, .bb-wall-edge-btn')) {
+      if (suppressBackdropActionForPopover) {
+        mousedownOutsideZone = null;
+        hideOpenPopoversInBackdrop(backdrop, WALL_BACKDROP_SELECTOR);
+        return;
+      }
+      if (eventHitsSelector(e, INTERACTIVE_EVENT_TARGET_SELECTOR)) {
         mousedownOutsideZone = null;
         return;
       }
@@ -1635,7 +2061,11 @@
       e.stopPropagation();
       const startZone = mousedownOutsideZone;
       mousedownOutsideZone = null;
-      if (!startZone || e.target.closest('.bb-notice-dialog-card, .bb-wall-edge-btn')) {
+      if (suppressBackdropActionForPopover) {
+        suppressBackdropActionForPopover = false;
+        return;
+      }
+      if (!startZone || eventHitsSelector(e, INTERACTIVE_EVENT_TARGET_SELECTOR)) {
         return;
       }
       const endZone = classifyBackdropZone(e.clientX, e.clientY);
@@ -1655,7 +2085,12 @@
       'wheel',
       (e) => {
         if (!wallOpen || slots.length === 0) return;
-        if (e.target.closest('.bb-wall-card--active')) return;
+        if (eventHitsSelector(e, '.bb-wall-card--active, [data-tippy-root], .tippy-box, .baha_gif, .add-gif_box')) {
+          return;
+        }
+        if (hasOpenInteractivePopover(backdrop)) {
+          return;
+        }
         if (Math.abs(e.deltaY) < 4) return;
         e.preventDefault();
         const now = Date.now();
@@ -1674,6 +2109,11 @@
       if (!wallOpen) return;
       if (e.key === 'Escape') {
         if (document.querySelector('dialog.dialogify[open]')) return;
+        if (hasOpenInteractivePopover(backdrop)) {
+          e.preventDefault();
+          hideOpenPopoversInBackdrop(backdrop, WALL_BACKDROP_SELECTOR);
+          return;
+        }
         e.preventDefault();
         closeWall();
         return;

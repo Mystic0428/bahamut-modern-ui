@@ -1373,6 +1373,7 @@ html[data-theme="dark"] .bb-notice-dialog-loading {
   line-height: 1;
   cursor: pointer;
   user-select: none;
+  touch-action: none;
   box-shadow: 0 6px 22px rgba(17, 126, 150, 0.45), 0 2px 10px rgba(0, 0, 0, 0.28);
   opacity: 0;
   visibility: hidden;
@@ -1403,6 +1404,14 @@ html[data-theme="dark"] .bb-unread-wall-pill:not(.bb-unread-wall-pill--recent) {
 
 .bb-unread-wall-pill:active {
   transform: translateY(1px) scale(0.97);
+}
+
+.bb-unread-wall-pill.bb-dragging,
+.bb-unread-wall-pill.bb-dragging:hover,
+.bb-unread-wall-pill.bb-dragging:active {
+  cursor: grabbing;
+  transition: none !important;
+  transform: translateY(0) scale(1) !important;
 }
 
 .bb-unread-wall-pill-icon {
@@ -1613,6 +1622,32 @@ html[data-theme="dark"] .bb-unread-wall-pill:not(.bb-unread-wall-pill--recent) {
   color: #f4f4f5;
 }
 
+.bb-wall-tone-read,
+.bb-wall-header-tag--old {
+  background: #e4e4e7;
+  color: #52525b;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+.bb-wall-header-tag--old.bb-wall-header-tag--jump:hover {
+  background: #d4d4d8;
+  color: #27272a;
+  filter: none;
+}
+
+html[data-theme="dark"] .bb-wall-tone-read,
+html[data-theme="dark"] .bb-wall-header-tag--old {
+  background: #3a3a40;
+  color: #c4c4cc;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme="dark"] .bb-wall-header-tag--old.bb-wall-header-tag--jump:hover {
+  background: #4a4a52;
+  color: #f4f4f5;
+  filter: none;
+}
+
 /* Header Inline Page Counter (left of "新分頁開啟 ↗") */
 .bb-wall-header-counter {
   display: inline-flex;
@@ -1686,6 +1721,30 @@ html[data-theme="dark"] .bb-wall-peek-cover:hover {
 
 html[data-theme="dark"] .bb-wall-edge-btn {
   background: #1496ab;
+}
+
+.bb-wall-edge-btn.bb-wall-edge-btn--old {
+  background: #52525b;
+  color: #f4f4f5;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.bb-wall-edge-btn.bb-wall-edge-btn--old.bb-visible:hover {
+  background: #3f3f46;
+  color: #ffffff;
+  filter: none;
+}
+
+html[data-theme="dark"] .bb-wall-edge-btn.bb-wall-edge-btn--old {
+  background: #3f3f46;
+  color: #e4e4e7;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+html[data-theme="dark"] .bb-wall-edge-btn.bb-wall-edge-btn--old.bb-visible:hover {
+  background: #52525b;
+  color: #ffffff;
+  filter: none;
 }
 
 .bb-wall-edge-btn--prev {
