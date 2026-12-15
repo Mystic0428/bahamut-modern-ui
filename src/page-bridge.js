@@ -824,39 +824,33 @@
   window.addEventListener('bb:blk-block-back', (event) => {
     handleBlacklistBlockBack(event?.detail);
   });
-  let bbTopBarPort = null;
-  let bbTopBarPortPromise = null;
-
-  function ensureTopBarSyncPort() {
-    if (bbTopBarPort) return Promise.resolve(bbTopBarPort);
-    if (bbTopBarPortPromise) return bbTopBarPortPromise;
-    bbTopBarPortPromise = new Promise((resolve) => {
-      try {
-        const channel = new MessageChannel();
-        const iframe = document.createElement('iframe');
-        iframe.style.display = 'none';
-        iframe.src = 'https://api.gamer.com.tw/worker/top_bar.html?v=2022111501';
-        iframe.onload = () => {
-          try {
-            iframe.contentWindow.postMessage('BahamutTopBarInit', 'https://api.gamer.com.tw', [channel.port2]);
-            bbTopBarPort = channel.port1;
-            channel.port1.onmessage = (ev) => {
-              if (ev?.data?.action === 'ping') {
-                channel.port1.postMessage({ action: 'pong', data: ev.data.data });
-              }
-            };
-            resolve(bbTopBarPort);
-          } catch (_) {
-            resolve(null);
-          }
-        };
-        iframe.onerror = () => resolve(null);
-        document.body.appendChild(iframe);
-      } catch (_) {
-        resolve(null);
-      }
-    });
-    return bbTopBarPortPromise;
+  function broadcastTopBarSyncLight0() {
+    // Always use a fresh one-shot MessageChannel + top_bar.html iframe:
+    // Bahamut's top_bar.js SharedWorker prunes ports via a 1s pingAll() timeout whenever a tab is backgrounded/throttled,
+    // so caching a long-lived MessagePort silently drops syncTab messages after the tab sleeps.
+    try {
+      const channel = new MessageChannel();
+      const iframe = document.createElement('iframe');
+      iframe.style.display = 'none';
+      iframe.src = 'https://api.gamer.com.tw/worker/top_bar.html?v=2022111501';
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        try { channel.port1.close(); } catch (_) {}
+        try { iframe.remove(); } catch (_) {}
+      };
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow.postMessage('BahamutTopBarInit', 'https://api.gamer.com.tw', [channel.port2]);
+          channel.port1.postMessage({ action: 'syncTab', data: { type: 'light_0' } });
+        } catch (_) {}
+        setTimeout(cleanup, 1500);
+      };
+      iframe.onerror = cleanup;
+      document.body.appendChild(iframe);
+      setTimeout(cleanup, 5000);
+    } catch (_) {}
   }
 
   window.addEventListener('bb:clear-notice-badge', (event) => {
@@ -884,12 +878,7 @@
       }
       // Broadcast light_0 to Bahamut's native SharedWorker so ALL other *.gamer.com.tw tabs clear their (N) title & red badge immediately
       if (shouldBroadcast) {
-        ensureTopBarSyncPort().then((port) => {
-          if (!port) return;
-          try {
-            port.postMessage({ action: 'syncTab', data: { type: 'light_0' } });
-          } catch (_) {}
-        });
+        broadcastTopBarSyncLight0();
       }
     } catch (_) {}
   });

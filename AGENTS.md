@@ -9,6 +9,7 @@ Every AI agent working in this repository **must** follow these universal engine
   ```
   (or Chrome DevTools MCP).
 - Prefer inheriting native host classes and sizing over overriding layout properties (`top`, `bottom`, `padding`, `line-height`, `width`, `height`). When an override is necessary, verify it against the measured native sibling geometry.
+- **Inspect host JS side-effects before coding**: Whenever a feature interacts with or replaces a native host workflow (e.g., notifications, quick reply, comments, lightbox), inspect the host's actual JS (e.g., `navigation.js`, `top_bar.js`, `forum_c.js`) first and account for all native side-effects (DOM badges, tab title/favicon, cross-tab `SharedWorker`/channels, stacking `z-index` against native popovers).
 
 ## 2. Three-State Delivery Gate (`PASS / FAIL / BLOCKED`) — No Offline-Only Claims
 - Running `node --check` is **syntax verification only** and **never** counts as functional completion.
