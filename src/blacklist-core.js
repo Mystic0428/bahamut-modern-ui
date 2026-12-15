@@ -2,7 +2,61 @@
   'use strict';
 
   const SETTINGS_KEY = 'bb_blacklist_settings';
-  const CACHE_KEY = 'bb_blacklist_cache';
+  // The original shared cache has no owner. Never assign it to a login.
+  function cacheKey(owner) {
+    const id = normalizeUidKey(owner);
+    return /^[a-z0-9_]+$/.test(id) ? 'bb_blacklist_cache:' + id : null;
+  }
+
+  function cookieOwner(value) {
+    try {
+      const uid = normalizeUidKey(decodeURIComponent(value || ''));
+      return cacheKey(uid) ? uid : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function pageOwner() {
+    return cookieOwner(document.cookie.match(/(?:^|;\s*)BAHAID=([^;]+)/)?.[1]);
+  }
+
+  async function browserOwner() {
+    const cookie = await chrome.cookies.get({ url: 'https://forum.gamer.com.tw/', name: 'BAHAID' });
+    return cookieOwner(cookie?.value);
+  }
+
+  function watchPageCache(onChange) {
+    let owner;
+    let version = 0;
+    function refresh() {
+      const next = pageOwner();
+      if (owner === next) return;
+      owner = next;
+      const request = ++version;
+      onChange(owner, null);
+      const key = cacheKey(owner);
+      if (key) chrome.storage.local.get(key, res => {
+        if (request === version && owner === pageOwner()) onChange(owner, res[key] || {});
+      });
+    }
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
+      refresh();
+      const key = cacheKey(owner);
+      if (key && changes[key]) {
+        version++;
+        onChange(owner, changes[key].newValue || {});
+      }
+    });
+    window.cookieStore?.addEventListener('change', refresh);
+    window.addEventListener('pageshow', refresh);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    refresh();
+    return refresh;
+  }
+
   const MIGRATED_KEY = 'bb_blacklist_migrated_v1';
 
   const LEGACY_KEYS = Object.freeze({
@@ -319,9 +373,10 @@
       }
     }
 
-    function enqueue(uid, worker) {
-      const key = normalizeUidKey(uid);
-      if (!key) {
+    function enqueue(uid, worker, scope = '') {
+      const target = normalizeUidKey(uid);
+      const key = scope + ":" + target;
+      if (!target) {
         return Promise.resolve({ s: 'unknown' });
       }
       if (inFlight.has(key)) {
@@ -349,7 +404,7 @@
 
   const api = Object.freeze({
     SETTINGS_KEY,
-    CACHE_KEY,
+    cacheKey, pageOwner, browserOwner, watchPageCache,
     MIGRATED_KEY,
     LEGACY_KEYS,
     DEFAULT_SETTINGS,

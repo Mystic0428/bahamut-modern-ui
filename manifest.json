@@ -6,6 +6,7 @@
   "description": "巴哈姆特哈啦區現代化前端重構：卡片式樓層排版、特殊文章橫幅（精華／板務／達人／金選）、雙向無限滾動換頁、無刷新快速回覆彈窗、單樓通知快速預覽、整合黑名單偵測系統與專屬擴充控制面板（by ude yubi）。",
   "permissions": [
     "storage",
+    "cookies",
     "scripting"
   ],
   "host_permissions": [

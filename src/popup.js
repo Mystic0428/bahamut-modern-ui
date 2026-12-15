@@ -315,13 +315,34 @@ chrome.storage.sync.get(
   }
 );
 
-chrome.storage.local.get({ [BLK_CORE.CACHE_KEY]: {} }, (res) => {
-  renderCacheCount(res[BLK_CORE.CACHE_KEY]);
+let cacheOwner = '';
+let cacheVersion = 0;
+async function refreshAccount() {
+  const version = ++cacheVersion;
+  cacheOwner = '';
+  closeBlacklistDialog();
+  blkDialogBody.replaceChildren();
+  renderCacheCount({});
+  blkClearCacheBtn.disabled = blkDetectedLink.disabled = true;
+  const owner = await BLK_CORE.browserOwner();
+  if (!owner || version !== cacheVersion) return;
+  cacheOwner = owner;
+  const key = BLK_CORE.cacheKey(owner);
+  const res = await chrome.storage.local.get(key);
+  if (version !== cacheVersion) return;
+  renderCacheCount(res[key]);
+  blkClearCacheBtn.disabled = blkDetectedLink.disabled = false;
+}
+
+chrome.cookies.onChanged.addListener(({ cookie }) => {
+  if (cookie.name === 'BAHAID') void refreshAccount();
 });
+void refreshAccount();
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName === 'local' && changes[BLK_CORE.CACHE_KEY]) {
-    renderCacheCount(changes[BLK_CORE.CACHE_KEY].newValue);
+  const key = BLK_CORE.cacheKey(cacheOwner);
+  if (areaName === 'local' && key && changes[key]) {
+    renderCacheCount(changes[key].newValue);
   }
   if (areaName === 'sync' && changes[BLK_CORE.SETTINGS_KEY]) {
     renderBlacklistSettings(changes[BLK_CORE.SETTINGS_KEY].newValue);
@@ -406,13 +427,12 @@ blkListDialog?.addEventListener('click', (e) => {
 
 blkClearCacheBtn?.addEventListener('click', () => {
   blkClearCacheBtn.disabled = true;
-  chrome.runtime.sendMessage({ type: 'bb:blk-clear-cache' }, (res) => {
+  const version = cacheVersion;
+  chrome.runtime.sendMessage({ type: 'bb:blk-clear-cache', owner: cacheOwner }, (res) => {
+    if (version !== cacheVersion) return;
     blkClearCacheBtn.disabled = false;
     if (chrome.runtime.lastError || !res?.ok) {
-      chrome.storage.local.set({ [BLK_CORE.CACHE_KEY]: {} }, () => {
-        renderCacheCount({});
-        showInlineCacheStatus('已清除');
-      });
+      showInlineCacheStatus('清除失敗');
       return;
     }
     renderCacheCount({});

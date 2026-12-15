@@ -871,8 +871,8 @@
     const targetUid = typeof detail?.targetUid === 'string' ? detail.targetUid.trim() : '';
     if (!currentUid || !targetUid) return;
 
-    const targetKey = targetUid.toLowerCase();
-    if (currentUid.toLowerCase() === targetKey) return;
+    if (currentUid.toLowerCase() === targetUid.toLowerCase()) return;
+    const targetKey = currentUid.toLowerCase() + ':' + targetUid.toLowerCase();
     if (blockedBackInSession.has(targetKey)) return;
     if (typeof window.GamerCard?.friendAdd !== 'function') return;
 

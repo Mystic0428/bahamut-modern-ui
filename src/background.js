@@ -136,19 +136,6 @@ function syncFromStorage() {
 
 chrome.runtime.onInstalled.addListener(() => {
   syncFromStorage();
-  // Strip legacy floor/comment details without changing detection times or status.
-  mutateBlacklistCache(cache => {
-    let changed = false;
-    for (const entry of Object.values(cache)) {
-      if (!entry?.w) continue;
-      const source = BLK_CORE.sanitizeWhere(entry.w);
-      if (JSON.stringify(source) === JSON.stringify(entry.w)) continue;
-      if (source) entry.w = source;
-      else delete entry.w;
-      changed = true;
-    }
-    if (changed) return cache;
-  });
 });
 
 chrome.runtime.onStartup.addListener(() => {
@@ -164,27 +151,32 @@ async function getBlacklistSettings() {
   return blkSettingsCache;
 }
 
-async function getBlacklistCache() {
-  const res = await chrome.storage.local.get({ [BLK_CORE.CACHE_KEY]: {} });
-  return res[BLK_CORE.CACHE_KEY] && typeof res[BLK_CORE.CACHE_KEY] === 'object'
-    ? res[BLK_CORE.CACHE_KEY]
-    : {};
+let accountRevision = 0;
+chrome.cookies.onChanged.addListener(({ cookie }) => {
+  if (cookie.name === 'BAHAID') accountRevision++;
+});
+
+async function isCurrentAccount({ owner, revision }) {
+  return Boolean(owner) && owner === await BLK_CORE.browserOwner() && revision === accountRevision;
 }
 
-function mutateBlacklistCache(mutator) {
-  blkCacheWriteChain = blkCacheWriteChain
-    .then(async () => {
-      const current = await getBlacklistCache();
-      const next = await mutator(current);
-      if (next !== undefined) {
-        await chrome.storage.local.set({ [BLK_CORE.CACHE_KEY]: next });
-      }
-      return next;
-    })
-    .catch((err) => {
-      console.error('[Bahamut Modern UI] Blacklist cache write failed:', err);
-    });
-  return blkCacheWriteChain;
+async function getBlacklistCache(account) {
+  const key = BLK_CORE.cacheKey(account.owner);
+  const res = await chrome.storage.local.get(key);
+  return res[key] || {};
+}
+
+function mutateBlacklistCache(account, mutator) {
+  const write = blkCacheWriteChain.then(async () => {
+    const current = await getBlacklistCache(account);
+    if (!await isCurrentAccount(account)) throw new Error('Account changed');
+    const next = mutator(current);
+    if (next !== undefined) {
+      await chrome.storage.local.set({ [BLK_CORE.cacheKey(account.owner)]: next });
+    }
+  });
+  blkCacheWriteChain = write.catch(() => {});
+  return write;
 }
 
 async function fetchShopPage(uid) {
@@ -211,7 +203,7 @@ const blacklistQueue = BLK_CORE.createSerialQueue({
   getIntervalMs: () => blkSettingsCache.requestInterval
 });
 
-async function handleBlacklistCheckUser(uid, meta = null) {
+async function handleBlacklistCheckUser(account, uid, meta = null) {
   const settings = await getBlacklistSettings();
   if (!settings.enabled) {
     return { ok: true, entry: { s: 'unknown', reason: 'disabled' } };
@@ -222,22 +214,23 @@ async function handleBlacklistCheckUser(uid, meta = null) {
     return { ok: true, entry: { s: 'unknown' } };
   }
 
-  const initialCache = await getBlacklistCache();
+  const initialCache = await getBlacklistCache(account);
   if (BLK_CORE.isCacheValid(initialCache[key], settings.cacheHours)) {
     return { ok: true, entry: initialCache[key], cached: true };
   }
 
   const entry = await blacklistQueue.enqueue(uid, async (targetUid) => {
     const freshSettings = await getBlacklistSettings();
-    if (!freshSettings.enabled) {
+    if (!freshSettings.enabled || !await isCurrentAccount(account)) {
       return { s: 'unknown', _fromCache: true };
     }
 
-    const latestCache = await getBlacklistCache();
+    const latestCache = await getBlacklistCache(account);
     if (BLK_CORE.isCacheValid(latestCache[key], freshSettings.cacheHours)) {
       return { ...latestCache[key], _fromCache: true };
     }
 
+    if (!await isCurrentAccount(account)) return { s: 'unknown', _fromCache: true };
     const response = await fetchShopPage(targetUid);
     if (!response) {
       return { s: 'unknown' };
@@ -249,14 +242,14 @@ async function handleBlacklistCheckUser(uid, meta = null) {
     }
 
     let savedEntry = null;
-    await mutateBlacklistCache((curr) => {
+    await mutateBlacklistCache(account, (curr) => {
       const next = { ...curr };
       savedEntry = BLK_CORE.buildCacheEntry(parsed.s, next[key], Date.now(), meta);
       next[key] = savedEntry;
       return next;
     });
     return savedEntry || { s: 'unknown' };
-  });
+  }, account.owner + ':' + account.revision);
 
   if (entry && entry._fromCache) {
     const { _fromCache, ...cleanEntry } = entry;
@@ -265,11 +258,11 @@ async function handleBlacklistCheckUser(uid, meta = null) {
   return { ok: true, entry: entry || { s: 'unknown' }, cached: false };
 }
 
-async function handleBlacklistBackfillMeta(uid, meta) {
+async function handleBlacklistBackfillMeta(account, uid, meta) {
   const key = BLK_CORE.normalizeUidKey(uid);
   if (!key || !meta) return { ok: false };
   let updated = null;
-  await mutateBlacklistCache((curr) => {
+  await mutateBlacklistCache(account, (curr) => {
     const existing = curr[key];
     if (!existing || existing.s !== 'blocked') return undefined;
     if (existing.w && existing.n && existing.u) return undefined;
@@ -281,19 +274,10 @@ async function handleBlacklistBackfillMeta(uid, meta) {
   return { ok: true, entry: updated };
 }
 
-async function handleBlacklistMigrateLegacy(legacySettings, legacyCache) {
+async function handleBlacklistMigrateLegacy(legacySettings) {
   const flagRes = await chrome.storage.local.get({ [BLK_CORE.MIGRATED_KEY]: false });
   if (flagRes[BLK_CORE.MIGRATED_KEY]) {
     return { ok: true, migrated: false };
-  }
-
-  let cacheCount = 0;
-  if (legacyCache && typeof legacyCache === 'object') {
-    await mutateBlacklistCache((curr) => {
-      const merged = BLK_CORE.mergeCacheEntries(curr, legacyCache);
-      cacheCount = Object.keys(merged).length;
-      return merged;
-    });
   }
 
   let settingsApplied = false;
@@ -308,7 +292,7 @@ async function handleBlacklistMigrateLegacy(legacySettings, legacyCache) {
   }
 
   await chrome.storage.local.set({ [BLK_CORE.MIGRATED_KEY]: true });
-  return { ok: true, migrated: true, settingsApplied, cacheCount };
+  return { ok: true, migrated: true, settingsApplied };
 }
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -336,29 +320,23 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 
-  if (msg?.type === 'bb:blk-check-user') {
-    handleBlacklistCheckUser(msg.uid, msg.meta || null)
-      .then((res) => sendResponse(res))
-      .catch((err) => sendResponse({ ok: false, error: String(err) }));
-    return true;
-  }
-
-  if (msg?.type === 'bb:blk-backfill-meta') {
-    handleBlacklistBackfillMeta(msg.uid, msg.meta || null)
-      .then((res) => sendResponse(res))
-      .catch((err) => sendResponse({ ok: false, error: String(err) }));
-    return true;
-  }
-
-  if (msg?.type === 'bb:blk-clear-cache') {
-    mutateBlacklistCache(() => ({}))
-      .then(() => sendResponse({ ok: true }))
-      .catch((err) => sendResponse({ ok: false, error: String(err) }));
+  if (['bb:blk-check-user', 'bb:blk-backfill-meta', 'bb:blk-clear-cache'].includes(msg?.type)) {
+    const account = { owner: msg.owner, revision: accountRevision };
+    (async () => {
+      if (!await isCurrentAccount(account)) return { ok: false };
+      if (msg.type === 'bb:blk-clear-cache') {
+        await mutateBlacklistCache(account, () => ({}));
+        return { ok: true };
+      }
+      const handler = msg.type === 'bb:blk-check-user' ? handleBlacklistCheckUser : handleBlacklistBackfillMeta;
+      const result = await handler(account, msg.uid, msg.meta);
+      return await isCurrentAccount(account) ? result : { ok: false };
+    })().then(sendResponse).catch(err => sendResponse({ ok: false, error: String(err) }));
     return true;
   }
 
   if (msg?.type === 'bb:blk-migrate-legacy') {
-    handleBlacklistMigrateLegacy(msg.legacySettings, msg.legacyCache)
+    handleBlacklistMigrateLegacy(msg.legacySettings)
       .then((res) => sendResponse(res))
       .catch((err) => sendResponse({ ok: false, error: String(err) }));
     return true;

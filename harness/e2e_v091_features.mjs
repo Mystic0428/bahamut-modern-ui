@@ -71,60 +71,9 @@ export async function run(ctx) {
   // =========================================================
   // Part 1: Related Reading ("延伸閱讀") on live C.php
   // =========================================================
-  const popularCheck = await evalJs(`(() => {
-    const popular = document.querySelector('.main-container__center .c-section__main.popular');
-    const postCard = document.querySelector('.main-container__center section.c-section.bb-x-card > .c-section__main.c-post');
-    const bottomPager = document.querySelector('.bb-pager-bar.bb-pager-bottom');
-    if (!popular || !postCard) {
-      return { hasPopular: Boolean(popular), hasPostCard: Boolean(postCard) };
-    }
-    popular.scrollIntoView({ behavior: 'instant', block: 'center' });
-    const pr = popular.getBoundingClientRect();
-    const cr = postCard.getBoundingClientRect();
-    const pcs = getComputedStyle(popular);
-    const row = popular.querySelector('.row');
-    const rowCs = row ? getComputedStyle(row) : null;
-    const items = Array.from(popular.querySelectorAll('.popular__item'));
-    const visibleItems = items.filter((it) => {
-      const r = it.getBoundingClientRect();
-      return r.width > 80 && r.height > 80;
-    });
-    const belowPager = bottomPager
-      ? Boolean(bottomPager.compareDocumentPosition(popular) & Node.DOCUMENT_POSITION_FOLLOWING)
-      : true;
-
-    return {
-      hasPopular: true,
-      hasPostCard: true,
-      popularW: Math.round(pr.width),
-      popularH: Math.round(pr.height),
-      postCardW: Math.round(cr.width),
-      widthDiff: Math.abs(Math.round(pr.width) - Math.round(cr.width)),
-      radius: pcs.borderRadius,
-      gridDisplay: rowCs?.display || '',
-      itemCount: items.length,
-      visibleItemCount: visibleItems.length,
-      belowPager
-    };
-  })()`);
-
-  assert(popularCheck.hasPopular, 'Related reading (.c-section__main.popular) is present and visible');
-  assert(popularCheck.popularH > 150, `Related reading has non-zero height (${popularCheck.popularH}px)`);
-  assert(
-    popularCheck.widthDiff <= 2,
-    `Related reading width (${popularCheck.popularW}px) aligns with post card (${popularCheck.postCardW}px)`
-  );
-  assert(popularCheck.radius === '12px', `Related reading uses 12px card radius (${popularCheck.radius})`);
-  assert(popularCheck.gridDisplay === 'grid', `Related reading uses CSS grid (${popularCheck.gridDisplay})`);
-  assert(
-    popularCheck.itemCount > 0 && popularCheck.visibleItemCount === popularCheck.itemCount,
-    `All ${popularCheck.itemCount} related reading items are rendered visibly`
-  );
-  assert(popularCheck.belowPager, 'Related reading is positioned below the bottom auto-pager bar');
-
-  // Wait briefly for lazyloaded thumbnails inside related reading before screenshot
-  await sleep(450);
-  await screenshot('harness/.artifacts/related_reading.png');
+  if (await evalJs("location.pathname === '/C.php'")) {
+    await checkRelatedReading(ctx, assert);
+  }
 
   // =========================================================
   // Part 2: Popup Underlined Link (#blkDetectedLink) -> Page-Level Dialog (.bb-blk-list-backdrop)
@@ -142,16 +91,24 @@ export async function run(ctx) {
   });
   await sleep(300);
 
-  // Enable blacklist toggle & seed realistic blocked cache entries
+  // Isolated account fixtures. These cookies do not authenticate a real session.
+  const switchOwner = async id => {
+    await evalJs(`document.cookie = 'BAHAID=${id}; path=/; Secure${id ? '' : '; Max-Age=0'}'`);
+    await sleep(300);
+  };
+  await switchOwner('FixtureA');
+  // On the board there is no detector, so enabling the UI cannot enqueue live queries.
+  if (await evalJs("location.pathname === '/B.php'")) {
+    await popup.evalJs("document.getElementById('blkEnabledToggle').click()");
+  }
+  // Seed owner-specific and unowned cache entries
   await popup.evalJs(`new Promise((resolve) => {
-    const toggle = document.getElementById('blkEnabledToggle');
-    if (toggle && !toggle.checked) {
-      toggle.checked = true;
-      toggle.dispatchEvent(new Event('change', { bubbles: true }));
-    }
+    // Test the list without initiating shop requests or blocking real authors.
     const now = Date.now();
     chrome.storage.local.set({
-      bb_blacklist_cache: {
+      bb_blacklist_cache: { unowned: { s: 'blocked', t: now } },
+      'bb_blacklist_cache:fixtureb': { other: { s: 'blocked', t: now } },
+      'bb_blacklist_cache:fixturea': {
         alessia_fan: {
           s: 'blocked',
           t: now,
@@ -210,7 +167,7 @@ export async function run(ctx) {
     });
   })`);
   assert(sendRes.ok === true, 'Popup message opens page-level blacklist dialog on Bahamut tab');
-  await cdp.send('Target.closeTarget', { targetId });
+
   await sleep(300);
 
   // Verify the spacious page-level dialog rendered on C.php
@@ -275,12 +232,101 @@ export async function run(ctx) {
   })()`);
   assert(searchResult.matched === 1 && searchResult.restored === 2, 'Page-level search filter works cleanly');
 
+  await switchOwner('FixtureB');
+  assert(await evalJs("!document.querySelector('.bb-blk-list-backdrop.bb-open, .bb-blk-list-item')"),
+    'Switching accounts removes the previous dialog contents');
+  const count = () => popup.evalJs("document.getElementById('blkTotalCount').textContent");
+  assert(await count() === '1', 'Only B cache is visible');
+  const stale = await popup.evalJs("chrome.runtime.sendMessage({type:'bb:blk-clear-cache', owner:'fixturea'})");
+  assert(!stale.ok, 'Stale clear requests rejected');
+  const clearPoint = await popup.evalJs(`(() => {
+    const btn = document.getElementById('blkClearCacheBtn');
+    btn.scrollIntoView({block: 'center'});
+    const r = btn.getBoundingClientRect();
+    return {x: r.left + r.width / 2, y: r.top + r.height / 2};
+  })()`);
+  if (clearPoint.x && clearPoint.y) {
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await popup.send('Input.dispatchMouseEvent', {type, ...clearPoint, button: 'left', clickCount: 1});
+    }
+  } else {
+    await popup.evalJs("document.getElementById('blkClearCacheBtn').click()");
+  }
+  await sleep(300);
+  assert(await count() === '0', 'B cache cleared');
+  await switchOwner('');
+  assert(await popup.evalJs("document.getElementById('blkDetectedLink').disabled") && await count() === '0',
+    'Logged out users cannot view unowned records');
+  await switchOwner('FixtureA');
+  assert(await count() === '3', 'A cache survives B clear and logout');
+  await popup.evalJs("chrome.tabs.query({url:'https://forum.gamer.com.tw/*'}).then(([tab]) => chrome.tabs.sendMessage(tab.id,{type:'bb:open-blk-list-dialog'}))");
+  await sleep(250);
+  assert(await evalJs("document.querySelectorAll('.bb-blk-list-item').length === 2"), 'A list restored');
+  await cdp.send('Target.closeTarget', { targetId });
+
   // Close page-level dialog and sample post-close
-  await evalJs(`document.querySelector('.bb-blk-list-close')?.click()`);
+  await ctx.realClick('.bb-blk-list-close');
   await sleep(150);
   await sleep(300);
   const closed = await evalJs(`Boolean(document.querySelector('.bb-blk-list-backdrop.bb-open'))`);
   assert(closed === false, 'Closing page-level dialog removes .bb-open cleanly');
 
   return { ok: true, passedAssertions: assertions.length, assertions };
+}
+
+async function checkRelatedReading({ evalJs, sleep, screenshot }, assert) {
+  const popularCheck = await evalJs(`(() => {
+    const popular = document.querySelector('.main-container__center .c-section__main.popular');
+    const postCard = document.querySelector('.main-container__center section.c-section.bb-x-card > .c-section__main.c-post');
+    const bottomPager = document.querySelector('.bb-pager-bar.bb-pager-bottom');
+    if (!popular || !postCard) {
+      return { hasPopular: Boolean(popular), hasPostCard: Boolean(postCard) };
+    }
+    popular.scrollIntoView({ behavior: 'instant', block: 'center' });
+    const pr = popular.getBoundingClientRect();
+    const cr = postCard.getBoundingClientRect();
+    const pcs = getComputedStyle(popular);
+    const row = popular.querySelector('.row');
+    const rowCs = row ? getComputedStyle(row) : null;
+    const items = Array.from(popular.querySelectorAll('.popular__item'));
+    const visibleItems = items.filter((it) => {
+      const r = it.getBoundingClientRect();
+      return r.width > 80 && r.height > 80;
+    });
+    const belowPager = bottomPager
+      ? Boolean(bottomPager.compareDocumentPosition(popular) & Node.DOCUMENT_POSITION_FOLLOWING)
+      : true;
+
+    return {
+      hasPopular: true,
+      hasPostCard: true,
+      popularW: Math.round(pr.width),
+      popularH: Math.round(pr.height),
+      postCardW: Math.round(cr.width),
+      widthDiff: Math.abs(Math.round(pr.width) - Math.round(cr.width)),
+      radius: pcs.borderRadius,
+      gridDisplay: rowCs?.display || '',
+      itemCount: items.length,
+      visibleItemCount: visibleItems.length,
+      belowPager
+    };
+  })()`);
+
+  assert(popularCheck.hasPopular, 'Related reading (.c-section__main.popular) is present and visible');
+  assert(popularCheck.popularH > 150, `Related reading has non-zero height (${popularCheck.popularH}px)`);
+  assert(
+    popularCheck.widthDiff <= 2,
+    `Related reading width (${popularCheck.popularW}px) aligns with post card (${popularCheck.postCardW}px)`
+  );
+  assert(popularCheck.radius === '12px', `Related reading uses 12px card radius (${popularCheck.radius})`);
+  assert(popularCheck.gridDisplay === 'grid', `Related reading uses CSS grid (${popularCheck.gridDisplay})`);
+  assert(
+    popularCheck.itemCount > 0 && popularCheck.visibleItemCount === popularCheck.itemCount,
+    `All ${popularCheck.itemCount} related reading items are rendered visibly`
+  );
+  assert(popularCheck.belowPager, 'Related reading is positioned below the bottom auto-pager bar');
+
+  // Wait briefly for lazyloaded thumbnails inside related reading before screenshot
+  await sleep(450);
+  await screenshot('harness/.artifacts/related_reading.png');
 }

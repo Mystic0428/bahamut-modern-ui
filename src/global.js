@@ -780,17 +780,11 @@
     function open() {
       closeBoardsDialogIfOpen();
       searchInput.value = '';
+      refreshOwner();
       backdrop.classList.add('bb-open');
-      chrome.storage.local.get({ [BLK_CORE.CACHE_KEY]: {} }, (res) => {
-        latestCache = res?.[BLK_CORE.CACHE_KEY] && typeof res[BLK_CORE.CACHE_KEY] === 'object'
-          ? res[BLK_CORE.CACHE_KEY]
-          : {};
-        renderList();
-        bodyEl.scrollTop = 0;
-        if (!searchWrap.hidden) {
-          requestAnimationFrame(() => searchInput.focus());
-        }
-      });
+      renderList();
+      bodyEl.scrollTop = 0;
+      if (!searchWrap.hidden) requestAnimationFrame(() => searchInput.focus());
     }
 
     searchInput.addEventListener('input', renderList);
@@ -830,12 +824,15 @@
       }
     });
 
-    chrome.storage.onChanged.addListener((changes, areaName) => {
-      if (areaName === 'local' && changes[BLK_CORE.CACHE_KEY]) {
-        latestCache = changes[BLK_CORE.CACHE_KEY].newValue || {};
-        if (isOpen()) {
-          renderList();
-        }
+    const refreshOwner = BLK_CORE.watchPageCache((uid, next) => {
+      latestCache = next || {};
+      if (!next) {
+        close();
+        searchInput.value = '';
+        bodyEl.replaceChildren();
+        countEl.textContent = '0';
+      } else if (isOpen()) {
+        renderList();
       }
     });
 
