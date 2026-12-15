@@ -1,6 +1,100 @@
 (() => {
   'use strict';
 
+  if (window.__bbPageBridgeInit) return;
+  window.__bbPageBridgeInit = true;
+
+  const isPostPage = /^\/(?:C|Co)\.php$/i.test(location.pathname);
+
+  const FALLBACK_CO_ASSETS = {
+    forumC: 'https://i2.bahamut.com.tw/js/forum_c.js',
+    sticker: 'https://i2.bahamut.com.tw/js/plugins/sticker.js',
+    bahaGifCss: 'https://i2.bahamut.com.tw/css/plugins/baha_gif.css'
+  };
+
+  function validateBahamutAssetUrl(url, fallback) {
+    if (typeof url === 'string' && url.trim()) {
+      try {
+        const parsed = new URL(url.trim(), location.href);
+        if (parsed.origin === 'https://i2.bahamut.com.tw') {
+          return parsed.toString();
+        }
+      } catch (_) {}
+    }
+    return fallback;
+  }
+
+  function loadStylesheetOnce(url, matchSubstr) {
+    if (!url) return;
+    const existing = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).some(
+      (l) => typeof l.href === 'string' && l.href.includes(matchSubstr)
+    );
+    if (existing) return;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = url;
+    (document.head || document.documentElement).appendChild(link);
+  }
+
+  // Share only in-flight requests. A later preview can retry each missing dependency.
+  const pendingScripts = new Map();
+  const failedScripts = new WeakSet();
+
+  function loadScriptOnce(url, matchSubstr, isReady, { async = false, onReady } = {}) {
+    if (isReady()) return Promise.resolve(true);
+    if (pendingScripts.has(matchSubstr)) return pendingScripts.get(matchSubstr);
+
+    const existing = Array.from(document.scripts).find(
+      s => !failedScripts.has(s) && s.src.includes(matchSubstr)
+    );
+    const script = existing || document.createElement('script');
+    const request = new Promise(resolve => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        script.removeEventListener('load', loaded);
+        script.removeEventListener('error', finish);
+        const ready = isReady();
+        if (!ready) {
+          failedScripts.add(script);
+          if (!existing) script.remove();
+        }
+        resolve(ready);
+      };
+      const loaded = () => {
+        if (isReady() || !onReady) finish();
+        else onReady(finish);
+      };
+      const timer = setTimeout(finish, 10000);
+      script.addEventListener('load', loaded, { once: true });
+      script.addEventListener('error', finish, { once: true });
+      if (!existing) {
+        script.src = url;
+        script.async = async;
+        (document.head || document.documentElement).appendChild(script);
+      } else if (onReady) {
+        onReady(finish);
+      }
+    }).finally(() => pendingScripts.delete(matchSubstr));
+    pendingScripts.set(matchSubstr, request);
+    return request;
+  }
+
+  function ensureCoAssetsLoaded(coAssets) {
+    const forumCUrl = validateBahamutAssetUrl(coAssets?.forumC, FALLBACK_CO_ASSETS.forumC);
+    const stickerUrl = validateBahamutAssetUrl(coAssets?.sticker, FALLBACK_CO_ASSETS.sticker);
+    const bahaGifCssUrl = validateBahamutAssetUrl(coAssets?.bahaGifCss, FALLBACK_CO_ASSETS.bahaGifCss);
+
+    loadStylesheetOnce(bahaGifCssUrl, 'baha_gif.css');
+
+    return Promise.all([
+      loadScriptOnce(forumCUrl, '/js/forum_c.js', () => Boolean(window.Forum?.C)),
+      loadScriptOnce(stickerUrl, '/js/plugins/sticker.js', () => Boolean(window.Bahamut?.Sticker))
+    ]);
+  }
+
   function getCommentSnC(item) {
     if (!item) return null;
     const directMatch = item.id?.match(/^Commendcontent_(\d+)$/);
@@ -158,7 +252,11 @@
         C.commentFormatter(comments);
       }
     } catch (_) {}
-    try { C.bindReplyMenuTippy?.(listEl); } catch (_) {}
+    try {
+      if (document.getElementById('replyMenu')) {
+        C.bindReplyMenuTippy?.(listEl);
+      }
+    } catch (_) {}
     try { C.bindCommentGpBpListTippy?.(listEl); } catch (_) {}
     try { C.bindCommentDateTippy?.(listEl); } catch (_) {}
     try { window.GamerCard?.bind?.('.bb-notice-dialog-body'); } catch (_) {}
@@ -349,7 +447,7 @@
           });
           truth.setEditor(targetTextarea);
           truth.showDialog();
-        } else if (typeof C.insertImage === 'function') {
+        } else if (typeof C?.insertImage === 'function') {
           C.insertImage(insertImgBtn);
         }
       });
@@ -388,109 +486,180 @@
     }
   }
 
-  // 1. Hydrate dynamically auto-loaded posts (or posts inside notification preview dialog)
+  const TWITTER_WIDGETS_SRC = 'https://platform.twitter.com/widgets.js';
+  const pendingTwitterTargets = new WeakSet();
+
+  async function hydrateTwitterEmbeds(roots) {
+    const targets = roots.filter(root =>
+      root?.isConnected && !pendingTwitterTargets.has(root) && root.querySelector('blockquote.twitter-tweet')
+    );
+    if (!targets.length) return;
+    targets.forEach(root => pendingTwitterTargets.add(root));
+    try {
+      const ready = await loadScriptOnce(
+        TWITTER_WIDGETS_SRC,
+        'platform.twitter.com/widgets.js',
+        () => typeof window.twttr?.widgets?.load === 'function',
+        { async: true, onReady: done => window.twttr?.ready?.(done) }
+      );
+      if (!ready) return;
+      for (const root of targets) {
+        if (!root.isConnected || !root.querySelector('blockquote.twitter-tweet')) continue;
+        try { window.twttr.widgets.load(root); } catch (_) {}
+      }
+    } finally {
+      targets.forEach(root => pendingTwitterTargets.delete(root));
+    }
+  }
+
+  // Hydrate dynamically inserted posts in the page world.
   window.addEventListener('bb:hydrate-posts', (event) => {
     const postIds = event?.detail?.postIds;
     const containerSelector = event?.detail?.containerSelector;
+    const coAssets = event?.detail?.coAssets || null;
 
-    const C = window.Forum?.C;
-    const Common = window.Forum?.Common;
-    if (!C && !Common) return;
-
-    const postEls = [];
-    let container = null;
-    if (containerSelector) {
-      container = document.querySelector(containerSelector);
-      if (container) {
-        postEls.push(...container.querySelectorAll('section.c-section[id^="post_"]'));
+    const resolveTargets = () => {
+      const postEls = [];
+      let container = null;
+      if (containerSelector) {
+        container = document.querySelector(containerSelector);
+        if (container) {
+          postEls.push(...container.querySelectorAll('section.c-section[id^="post_"]'));
+        }
+      } else if (Array.isArray(postIds) && postIds.length > 0) {
+        for (const id of postIds) {
+          const el = document.getElementById(id);
+          if (el) postEls.push(el);
+        }
       }
-    } else if (Array.isArray(postIds) && postIds.length > 0) {
-      for (const id of postIds) {
-        const el = document.getElementById(id);
-        if (el) postEls.push(el);
+      return { container, postEls };
+    };
+
+    const initial = resolveTargets();
+    if (initial.postEls.length === 0) return;
+
+    const isNoticeDialog = Boolean(initial.container && initial.container.classList.contains('bb-notice-dialog-body'));
+    hydrateTwitterEmbeds(isNoticeDialog ? [initial.container] : initial.postEls);
+
+    const runHydration = () => {
+      const { container, postEls } = resolveTargets();
+      if (postEls.length === 0) return;
+      if (isNoticeDialog && (!container || !container.isConnected)) return;
+
+      const C = window.Forum?.C;
+      const Common = window.Forum?.Common;
+
+      if (isNoticeDialog) {
+        ensureDialogStickerDelegate(container);
+        const pswpScope = containerSelector || '.bb-notice-dialog-body';
+        if (typeof Common?.initPhotoSwipe === 'function') {
+          try { Common.initPhotoSwipe(`${pswpScope} .c-article__content`); } catch (_) {}
+          try { Common.initPhotoSwipe(`${pswpScope} .c-reply`); } catch (_) {}
+        }
+        try { window.GamerCard?.bind?.(pswpScope); } catch (_) {}
       }
-    }
 
-    if (postEls.length === 0) return;
+      for (const postEl of postEls) {
+        if (C) {
+          try {
+            const comments = postEl.querySelectorAll('.comment_content:not([data-formatted="yes"])');
+            if (comments.length > 0 && typeof C.commentFormatter === 'function') {
+              C.commentFormatter(comments);
+            }
+          } catch (_) {}
 
-    const isNoticeDialog = Boolean(container && container.classList.contains('bb-notice-dialog-body'));
-    if (isNoticeDialog) {
-      ensureDialogStickerDelegate(container);
-      if (typeof Common?.initPhotoSwipe === 'function') {
-        try { Common.initPhotoSwipe('.bb-notice-dialog-body .c-article__content'); } catch (_) {}
-        try { Common.initPhotoSwipe('.bb-notice-dialog-body .c-reply'); } catch (_) {}
-      }
-    }
+          try {
+            // Ensure Bahamut's .reply-input warning tippy exists BEFORE initCommentInput runs,
+            // otherwise q(this, 85) throws on missing _tippy and blocks native R(this) auto-resize.
+            if (typeof window.tippy === 'function') {
+              const dialogBackdrop = isNoticeDialog
+                ? container.closest('.bb-notice-dialog-backdrop') || document.body
+                : null;
+              postEl.querySelectorAll('.reply-input').forEach((el) => {
+                if (!el._tippy) {
+                  window.tippy(el, {
+                    trigger: 'manual',
+                    arrow: true,
+                    hideOnClick: 'toggle',
+                    ...(dialogBackdrop ? { appendTo: () => dialogBackdrop } : {})
+                  });
+                }
+              });
+            }
+          } catch (_) {}
 
-    for (const postEl of postEls) {
-      if (C) {
-        try {
-          const comments = postEl.querySelectorAll('.comment_content:not([data-formatted="yes"])');
-          if (comments.length > 0 && typeof C.commentFormatter === 'function') {
-            C.commentFormatter(comments);
-          }
-        } catch (_) {}
+          try {
+            const inputs = postEl.querySelectorAll('.reply-input > .content-edit');
+            if (inputs.length > 0 && typeof C.initCommentInput === 'function') {
+              C.initCommentInput(inputs);
+            }
+          } catch (_) {}
 
-        try {
-          // Ensure Bahamut's .reply-input warning tippy exists BEFORE initCommentInput runs,
-          // otherwise q(this, 85) throws on missing _tippy and blocks native R(this) auto-resize.
-          if (typeof window.tippy === 'function') {
-            const dialogBackdrop = isNoticeDialog
-              ? container.closest('.bb-notice-dialog-backdrop') || document.body
-              : null;
-            postEl.querySelectorAll('.reply-input').forEach((el) => {
-              if (!el._tippy) {
-                window.tippy(el, {
-                  trigger: 'manual',
-                  arrow: true,
-                  hideOnClick: 'toggle',
-                  ...(dialogBackdrop ? { appendTo: () => dialogBackdrop } : {})
-                });
-              }
-            });
-          }
-        } catch (_) {}
-
-        try {
-          const inputs = postEl.querySelectorAll('.reply-input > .content-edit');
-          if (inputs.length > 0 && typeof C.initCommentInput === 'function') {
-            C.initCommentInput(inputs);
-          }
-        } catch (_) {}
-
-        try {
-          if (typeof C.bindReplyMenuTippy === 'function') {
-            C.bindReplyMenuTippy(postEl);
-          }
-        } catch (_) {}
+          try {
+            if (typeof C.bindReplyMenuTippy === 'function' && document.getElementById('replyMenu')) {
+              C.bindReplyMenuTippy(postEl);
+            }
+          } catch (_) {}
+        }
 
         if (isNoticeDialog) {
           try {
             bindDialogCommentControls(container, postEl, C);
           } catch (_) {}
-        } else {
+        } else if (C) {
           try {
             bindCommentSortControl(postEl, { syncMoreReply: true });
           } catch (_) {}
         }
+
+        if (!isNoticeDialog && !postEl.dataset.bbPswpBound && typeof Common?.initPhotoSwipe === 'function' && postEl.id) {
+          postEl.dataset.bbPswpBound = '1';
+          const escapedId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(postEl.id) : postEl.id;
+          try { Common.initPhotoSwipe(`#${escapedId} .c-article__content`); } catch (_) {}
+          try { Common.initPhotoSwipe(`#${escapedId} .c-reply`); } catch (_) {}
+        }
       }
 
-      if (!isNoticeDialog && !postEl.dataset.bbPswpBound && typeof Common?.initPhotoSwipe === 'function' && postEl.id) {
-        postEl.dataset.bbPswpBound = '1';
-        const escapedId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(postEl.id) : postEl.id;
-        try { Common.initPhotoSwipe(`#${escapedId} .c-article__content`); } catch (_) {}
-        try { Common.initPhotoSwipe(`#${escapedId} .c-reply`); } catch (_) {}
+      // Idempotent global tippy & honor binders (they filter by :not([aria-expanded]) / honors-done)
+      if (C) {
+        try { C.showHonor?.(); } catch (_) {}
+        try { if (document.getElementById('optionMenu')) C.bindOptionMenuTippy?.(); } catch (_) {}
+        try { if (document.getElementById('postInfo')) C.bindPostInfoTippy?.(); } catch (_) {}
+        try { C.bindGpBpListTippy?.(); } catch (_) {}
+        try { C.bindCommentGpBpListTippy?.(); } catch (_) {}
+        try { C.bindCommentDateTippy?.(); } catch (_) {}
       }
+    };
+
+    if (isNoticeDialog && (!window.Forum?.C || !window.Bahamut?.Sticker)) {
+      ensureCoAssetsLoaded(coAssets).then(runHydration);
+    } else {
+      runHydration();
     }
+  });
 
-    // Idempotent global tippy & honor binders (they filter by :not([aria-expanded]) / honors-done)
-    if (C) {
-      try { C.showHonor?.(); } catch (_) {}
-      try { C.bindOptionMenuTippy?.(); } catch (_) {}
-      try { C.bindPostInfoTippy?.(); } catch (_) {}
-      try { C.bindGpBpListTippy?.(); } catch (_) {}
-      try { C.bindCommentGpBpListTippy?.(); } catch (_) {}
-      try { C.bindCommentDateTippy?.(); } catch (_) {}
+  // 1b. Hide open Tippy instances inside a notice preview / wall backdrop (called from isolated world)
+  window.addEventListener('bb:hide-dialog-tippies', (event) => {
+    const selector = event?.detail?.backdropSelector;
+    const backdrop = selector ? document.querySelector(selector) : null;
+    const roots = new Set();
+    if (backdrop) {
+      backdrop.querySelectorAll('[data-tippy-root]').forEach((r) => roots.add(r));
+      backdrop.querySelectorAll('[aria-expanded="true"]').forEach((el) => {
+        try {
+          el._tippy?.hide?.();
+        } catch (_) {}
+      });
+    }
+    document.querySelectorAll('[data-tippy-root]').forEach((r) => {
+      if (r.querySelector('.baha_gif, .add-gif_box')) {
+        roots.add(r);
+      }
+    });
+    for (const root of roots) {
+      try {
+        root._tippy?.hide?.();
+      } catch (_) {}
     }
   });
 
@@ -506,9 +675,11 @@
     }
   }
 
-  window.addEventListener('bb:refresh-form-tokens', (event) => {
-    applyFormTokens(event?.detail);
-  });
+  if (isPostPage) {
+    window.addEventListener('bb:refresh-form-tokens', (event) => {
+      applyFormTokens(event?.detail);
+    });
+  }
 
   // 3. Intercept document.frm.submit() so posting does NOT force a full page reload
   function extractRedirectToCPage(html, finalUrl) {
@@ -700,8 +871,8 @@
     const targetUid = typeof detail?.targetUid === 'string' ? detail.targetUid.trim() : '';
     if (!currentUid || !targetUid) return;
 
-    const targetKey = targetUid.toLowerCase();
-    if (currentUid.toLowerCase() === targetKey) return;
+    if (currentUid.toLowerCase() === targetUid.toLowerCase()) return;
+    const targetKey = currentUid.toLowerCase() + ':' + targetUid.toLowerCase();
     if (blockedBackInSession.has(targetKey)) return;
     if (typeof window.GamerCard?.friendAdd !== 'function') return;
 
@@ -726,22 +897,85 @@
   }
 
   function initPageBridge() {
+    if (!isPostPage) return;
     installNoReloadPost();
     bindMainPageCommentSorts();
   }
 
-  window.addEventListener('bb:bind-comment-sort', bindMainPageCommentSorts);
+  if (isPostPage) {
+    window.addEventListener('bb:bind-comment-sort', bindMainPageCommentSorts);
+    window.addEventListener('bb:blk-block-back', (event) => {
+      handleBlacklistBlockBack(event?.detail);
+    });
+  }
   window.addEventListener('bb:open-photoswipe', (event) => {
     openNativePhotoSwipe(event?.detail?.src);
   });
-  window.addEventListener('bb:blk-block-back', (event) => {
-    handleBlacklistBlockBack(event?.detail);
+  function broadcastTopBarSyncLight0() {
+    // Always use a fresh one-shot MessageChannel + top_bar.html iframe:
+    // Bahamut's top_bar.js SharedWorker prunes ports via a 1s pingAll() timeout whenever a tab is backgrounded/throttled,
+    // so caching a long-lived MessagePort silently drops syncTab messages after the tab sleeps.
+    try {
+      const channel = new MessageChannel();
+      const iframe = document.createElement('iframe');
+      iframe.style.display = 'none';
+      iframe.src = 'https://api.gamer.com.tw/worker/top_bar.html?v=2022111501';
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        try { channel.port1.close(); } catch (_) {}
+        try { iframe.remove(); } catch (_) {}
+      };
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow.postMessage('BahamutTopBarInit', 'https://api.gamer.com.tw', [channel.port2]);
+          channel.port1.postMessage({ action: 'syncTab', data: { type: 'light_0' } });
+        } catch (_) {}
+        setTimeout(cleanup, 1500);
+      };
+      iframe.onerror = cleanup;
+      document.body.appendChild(iframe);
+      setTimeout(cleanup, 5000);
+    } catch (_) {}
+  }
+
+  window.addEventListener('bb:clear-notice-badge', (event) => {
+    try {
+      const shouldBroadcast = event?.detail?.broadcast !== false;
+      const icon = document.querySelector('.main-nav .tool__icon.icon-notice');
+      const parent = icon?.parentElement;
+      const badge = parent?.querySelector('.notification-badge');
+      const subBadge = parent?.querySelector('.subscription-badge');
+      const popoverBadges = document.querySelectorAll('.notice-popover .notification-badge');
+      if (badge) {
+        badge.style.display = 'none';
+        badge.textContent = '0';
+        badge.setAttribute('value', '0');
+      }
+      if (popoverBadges[0]) {
+        popoverBadges[0].style.display = 'none';
+        popoverBadges[0].textContent = '0';
+      }
+      if (subBadge && popoverBadges[1] && Number(popoverBadges[1].textContent) > 0) {
+        subBadge.style.display = '';
+      }
+      if (window.Bahamut && typeof window.Bahamut.NotificationNotice === 'function') {
+        new window.Bahamut.NotificationNotice(0).titleNotice().faviconNotice();
+      }
+      // Broadcast light_0 to Bahamut's native SharedWorker so ALL other *.gamer.com.tw tabs clear their (N) title & red badge immediately
+      if (shouldBroadcast) {
+        broadcastTopBarSyncLight0();
+      }
+    } catch (_) {}
   });
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initPageBridge, { once: true });
-  } else {
-    initPageBridge();
+  if (isPostPage) {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initPageBridge, { once: true });
+    } else {
+      initPageBridge();
+    }
+    window.addEventListener('load', bindMainPageCommentSorts, { once: true });
   }
-  window.addEventListener('load', bindMainPageCommentSorts, { once: true });
 })();

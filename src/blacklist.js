@@ -6,7 +6,6 @@
 
   const {
     SETTINGS_KEY,
-    CACHE_KEY,
     MIGRATED_KEY,
     LEGACY_KEYS,
     DEFAULT_SETTINGS,
@@ -21,6 +20,9 @@
 
   let settings = { ...DEFAULT_SETTINGS };
   let cache = {};
+  let owner = '';
+  let generation = 0;
+  let cacheReady = false;
   let initialized = false;
   let observerTimer = null;
 
@@ -31,42 +33,8 @@
   };
 
   function detectLoginState() {
-    const replyAvatar = document.querySelector('.c-reply__editor .reply-avatar');
-    if (replyAvatar) {
-      const href = replyAvatar.getAttribute('href') || replyAvatar.href || '';
-      if (/\/login\.php(?:[?#]|$)/i.test(href)) {
-        return { isLoggedIn: false, currentUid: null };
-      }
-      const uid = uidFromHref(href);
-      if (uid) {
-        return { isLoggedIn: true, currentUid: uid };
-      }
-    }
-
-    const navHomeLink = document.querySelector(
-      '.TOP-my a[href*="home.gamer.com.tw/"], .member-popover a[href*="home.gamer.com.tw/"]'
-    );
-    if (navHomeLink) {
-      const href = navHomeLink.getAttribute('href') || navHomeLink.href || '';
-      if (!/\/login\.php(?:[?#]|$)/i.test(href)) {
-        const uid = uidFromHref(href);
-        if (uid) {
-          return { isLoggedIn: true, currentUid: uid };
-        }
-      }
-    }
-
-    const cookieMatch = document.cookie.match(/(?:^|;\s*)BAHAID=([^;]+)/);
-    if (cookieMatch?.[1]) {
-      try {
-        const decoded = decodeURIComponent(cookieMatch[1]).trim();
-        if (/^[A-Za-z0-9_]+$/.test(decoded)) {
-          return { isLoggedIn: true, currentUid: decoded };
-        }
-      } catch (_) {}
-    }
-
-    return { isLoggedIn: false, currentUid: null };
+    const currentUid = core.pageOwner();
+    return { isLoggedIn: Boolean(currentUid), currentUid };
   }
 
   function getFloorUid(section) {
@@ -233,7 +201,7 @@
     const { currentUid } = detectLoginState();
     const myKey = normalizeUidKey(currentUid);
 
-    if (!settings.enabled) {
+    if (!settings.enabled || !cacheReady || !myKey || owner !== myKey) {
       root.querySelectorAll('.bb-blk-badge').forEach((el) => el.remove());
       root.querySelectorAll('.bb-blk-reply-wrap').forEach((el) => el.classList.remove('bb-blk-reply-wrap'));
       root.querySelectorAll('.bb-blk-hidden').forEach((el) => el.classList.remove('bb-blk-hidden'));
@@ -309,12 +277,28 @@
   }
 
   const inFlightKeys = new Set();
+  const backfilledKeys = new Set();
 
-  function requestUserCheck(uidKey, rawUid, currentUid) {
+  function maybeBackfillMeta(uidKey, rawUid, cached, meta) {
+    if (!cached || cached.s !== 'blocked' || !meta) return;
+    if (cached.w && cached.n && cached.u) return;
+    if (backfilledKeys.has(uidKey)) return;
+    backfilledKeys.add(uidKey);
+    const request = generation;
+    chrome.runtime.sendMessage({ owner, type: 'bb:blk-backfill-meta', uid: rawUid, meta }, (res) => {
+      if (request === generation && owner === core.pageOwner() && !chrome.runtime.lastError && res?.entry) {
+        cache[uidKey] = res.entry;
+      }
+    });
+  }
+
+  function requestUserCheck(uidKey, rawUid, currentUid, meta) {
     if (inFlightKeys.has(uidKey)) return;
     inFlightKeys.add(uidKey);
 
-    chrome.runtime.sendMessage({ type: 'bb:blk-check-user', uid: rawUid }, (response) => {
+    const request = generation;
+    chrome.runtime.sendMessage({ owner, type: 'bb:blk-check-user', uid: rawUid, meta }, (response) => {
+      if (request !== generation || owner !== core.pageOwner()) return;
       inFlightKeys.delete(uidKey);
       if (chrome.runtime.lastError || !response?.ok) {
         log('背景偵測失敗', rawUid, chrome.runtime.lastError?.message || response?.error);
@@ -337,13 +321,30 @@
   function scanAndEnqueue(root = document) {
     if (!settings.enabled) return;
     const { isLoggedIn, currentUid } = detectLoginState();
-    if (!isLoggedIn || !currentUid) {
+    if (!isLoggedIn || !cacheReady || currentUid !== owner) {
       log('目前未登入，略過黑名單偵測');
       return;
     }
 
+    // A tab may still contain another account's editor after a login change.
+    const avatar = document.querySelector('.c-reply__editor .reply-avatar');
+    const href = avatar?.getAttribute('href') || '';
+    const editorUid = normalizeUidKey(uidFromHref(href));
+    if (/\/login\.php/i.test(href) || (editorUid && editorUid !== owner)) return;
+
     const myKey = normalizeUidKey(currentUid);
     const toCheck = new Map();
+    const shared = globalThis.BetterBahaShared;
+    let pageSource;
+    function buildThreadMeta(el, rawUid) {
+      const nick = el.matches('.c-reply__item')
+        ? el.querySelector('a.reply-content__user')?.textContent?.trim()
+        : el.querySelector('.bb-x-header .bb-x-name, .c-post__header__author a.username')?.textContent?.trim();
+      const source = el.closest('.bb-notice-dialog-card')
+        ? shared.previewThreads.get(el.closest('section.c-section'))
+        : (pageSource ??= shared.readThreadSource(document, location.href));
+      return { u: rawUid, n: nick || '', w: source };
+    }
 
     const sections = [];
     if (root.matches?.('section.c-section')) sections.push(root);
@@ -359,6 +360,9 @@
       if (cached && isCacheValid(cached, settings.cacheHours)) {
         applyEntryToFloor(section, cached);
         section.dataset.bbBlkFloorState = 'done';
+        if (cached.s === 'blocked' && (!cached.w || !cached.n || !cached.u)) {
+          maybeBackfillMeta(uidKey, rawUid, cached, buildThreadMeta(section, rawUid));
+        }
         continue;
       }
 
@@ -366,7 +370,9 @@
         continue;
       }
       section.dataset.bbBlkFloorState = 'pending';
-      if (!toCheck.has(uidKey)) toCheck.set(uidKey, rawUid);
+      if (!toCheck.has(uidKey)) {
+        toCheck.set(uidKey, { rawUid, meta: buildThreadMeta(section, rawUid) });
+      }
     }
 
     const replies = [];
@@ -383,6 +389,9 @@
       if (cached && isCacheValid(cached, settings.cacheHours)) {
         applyEntryToReply(item, cached);
         item.dataset.bbBlkReplyState = 'done';
+        if (cached.s === 'blocked' && (!cached.w || !cached.n || !cached.u)) {
+          maybeBackfillMeta(uidKey, rawUid, cached, buildThreadMeta(item, rawUid));
+        }
         continue;
       }
 
@@ -390,29 +399,29 @@
         continue;
       }
       item.dataset.bbBlkReplyState = 'pending';
-      if (!toCheck.has(uidKey)) toCheck.set(uidKey, rawUid);
+      if (!toCheck.has(uidKey)) {
+        toCheck.set(uidKey, { rawUid, meta: buildThreadMeta(item, rawUid) });
+      }
     }
 
-    for (const [uidKey, rawUid] of toCheck.entries()) {
-      requestUserCheck(uidKey, rawUid, currentUid);
+    for (const [uidKey, item] of toCheck.entries()) {
+      requestUserCheck(uidKey, item.rawUid, currentUid, item.meta);
     }
   }
 
   async function maybeMigrateLegacyStorage() {
     try {
       const rawSettings = localStorage.getItem(LEGACY_KEYS.settings);
-      const rawCache = localStorage.getItem(LEGACY_KEYS.cache);
-      if (!rawSettings && !rawCache) return;
+      if (!rawSettings) return;
 
       const flag = await chrome.storage.local.get({ [MIGRATED_KEY]: false });
       if (flag[MIGRATED_KEY]) return;
 
       const legacySettings = rawSettings ? safeJsonParse(rawSettings, null) : null;
-      const legacyCache = rawCache ? safeJsonParse(rawCache, null) : null;
 
       await new Promise((resolve) => {
         chrome.runtime.sendMessage(
-          { type: 'bb:blk-migrate-legacy', legacySettings, legacyCache },
+          { type: 'bb:blk-migrate-legacy', legacySettings },
           () => resolve()
         );
       });
@@ -421,18 +430,24 @@
 
   async function loadInitialState() {
     await maybeMigrateLegacyStorage();
-    const [syncRes, localRes] = await Promise.all([
-      chrome.storage.sync.get({ [SETTINGS_KEY]: DEFAULT_SETTINGS }),
-      chrome.storage.local.get({ [CACHE_KEY]: {} })
-    ]);
+    const syncRes = await chrome.storage.sync.get({ [SETTINGS_KEY]: DEFAULT_SETTINGS });
     settings = normalizeSettings(syncRes[SETTINGS_KEY]);
-    cache = localRes[CACHE_KEY] && typeof localRes[CACHE_KEY] === 'object' ? localRes[CACHE_KEY] : {};
     initialized = true;
-
-    reapplyAllVisuals(document);
-    if (settings.enabled) {
-      scanAndEnqueue(document);
-    }
+    core.watchPageCache((uid, next) => {
+      const cleared = next && Object.keys(cache).length && !Object.keys(next).length;
+      if (!next || cleared) {
+        generation++;
+        inFlightKeys.clear();
+        backfilledKeys.clear();
+        resetScannedStates();
+      }
+      const firstLoad = !cacheReady;
+      owner = uid;
+      cacheReady = Boolean(next);
+      cache = next || {};
+      reapplyAllVisuals();
+      if (cacheReady && (firstLoad || cleared)) scanAndEnqueue();
+    });
   }
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -445,21 +460,6 @@
       reapplyAllVisuals(document);
 
       if (settings.enabled && (!prevEnabled || settings.cacheHours !== prevCacheHours)) {
-        resetScannedStates(document);
-        scanAndEnqueue(document);
-      }
-    }
-
-    if (areaName === 'local' && changes[CACHE_KEY]) {
-      const prevCount = Object.keys(cache).length;
-      const nextCache =
-        changes[CACHE_KEY].newValue && typeof changes[CACHE_KEY].newValue === 'object'
-          ? changes[CACHE_KEY].newValue
-          : {};
-      cache = nextCache;
-      reapplyAllVisuals(document);
-
-      if (settings.enabled && prevCount > 0 && Object.keys(nextCache).length === 0) {
         resetScannedStates(document);
         scanAndEnqueue(document);
       }

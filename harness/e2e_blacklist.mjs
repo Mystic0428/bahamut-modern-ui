@@ -240,7 +240,7 @@ export async function run(ctx) {
 
   await popup.evalJs(`(async () => {
     await chrome.storage.local.set({
-      bb_blacklist_cache: {
+      'bb_blacklist_cache:fixturea': {
         ${JSON.stringify(floorKey)}: { s: 'blocked', t: ${now}, f: ${firstDetected} },
         ${JSON.stringify(replyKey)}: { s: 'blocked', t: ${now}, f: ${firstDetected} }
       }
@@ -249,7 +249,7 @@ export async function run(ctx) {
       bb_blacklist_settings: {
         enabled: true,
         hideBlockedContent: false,
-        autoBlockBack: true,
+        autoBlockBack: false,
         cacheHours: 24,
         requestInterval: 1500,
         debug: false
@@ -259,6 +259,8 @@ export async function run(ctx) {
   })()`);
   await sleep(350);
 
+  await evalJs("document.cookie = 'BAHAID=FixtureA; path=/; Secure'");
+  await sleep(350);
   const visibleBadgeCheck = await evalJs(`(() => {
     const floorEl = document.getElementById(${JSON.stringify(pageActors.floorInfo.sectionId)});
     const replyEl = document.getElementById(${JSON.stringify(pageActors.replyInfo.replyId)});
@@ -335,7 +337,7 @@ export async function run(ctx) {
       bb_blacklist_settings: {
         enabled: true,
         hideBlockedContent: true,
-        autoBlockBack: true,
+        autoBlockBack: false,
         cacheHours: 24,
         requestInterval: 1500,
         debug: false
@@ -370,7 +372,7 @@ export async function run(ctx) {
       bb_blacklist_settings: {
         enabled: true,
         hideBlockedContent: false,
-        autoBlockBack: true,
+        autoBlockBack: false,
         cacheHours: 24,
         requestInterval: 1500,
         debug: false

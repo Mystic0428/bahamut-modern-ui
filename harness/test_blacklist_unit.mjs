@@ -187,6 +187,78 @@ await test('createSerialQueue enforces strict concurrency=1, deduplicates UIDs, 
   assert.deepEqual(sleeps, [1500, 1500]);
 });
 
+await test('buildCacheEntry stores detection metadata (u, n, w) and preserves first-detected location', () => {
+  const t1 = 1_700_000_000_000;
+  const t2 = t1 + 3600_000;
+  const meta1 = {
+    u: 'TargetUser',
+    n: '測試巴友',
+    w: {
+      url: 'https://forum.gamer.com.tw/C.php?bsn=60076&snA=5170434#post_110499699',
+      title: '【討論】股票串',
+      board: '場外休憩區',
+      loc: '784419 樓'
+    }
+  };
+  const meta2 = {
+    u: 'TargetUser',
+    n: '新暱稱',
+    w: {
+      url: 'https://forum.gamer.com.tw/C.php?bsn=60076&snA=9999999#post_1',
+      title: '別的文章',
+      board: '場外休憩區',
+      loc: '1 樓'
+    }
+  };
+
+  const first = core.buildCacheEntry('blocked', null, t1, meta1);
+  assert.equal(first.u, 'TargetUser');
+  assert.equal(first.n, '測試巴友');
+  assert.equal(first.w.url, 'https://forum.gamer.com.tw/C.php?bsn=60076&snA=5170434');
+  assert.equal(first.w.loc, undefined);
+
+  const rechecked = core.buildCacheEntry('blocked', first, t2, meta2);
+  assert.equal(rechecked.f, t1);
+  assert.equal(rechecked.t, t2);
+  assert.equal(rechecked.n, '新暱稱');
+  assert.equal(rechecked.w.url, first.w.url);
+
+  // Unsafe non-Bahamut URLs are stripped
+  const unsafe = core.buildCacheEntry('blocked', null, t1, {
+    u: 'Evil',
+    w: { url: 'javascript:alert(1)', title: 'x' }
+  });
+  assert.equal(unsafe.w.url, undefined);
+  assert.equal(unsafe.w.title, 'x');
+});
+
+await test('Thread sources discard page numbers and anchors and never use a floor sn as snA', () => {
+  const expected = 'https://forum.gamer.com.tw/C.php?bsn=36730&snA=7202';
+  assert.equal(core.threadUrl('/switch.php?bsn=36730&snA=7202&sn=41250'), expected);
+  assert.equal(core.threadUrl(expected + '&page=2#Commendcontent___bb_w1_3025974'), expected);
+  assert.equal(core.threadUrl('/Co.php?bsn=36730&sn=41250'), '');
+});
+
+await test('getBlockedList returns only blocked entries sorted by newest detectedAt first', () => {
+  const list = core.getBlockedList({
+    usera: { s: 'blocked', t: 2000, f: 1000, u: 'UserA', n: '甲' },
+    userb: { s: 'ok', t: 5000 },
+    userc: {
+      s: 'blocked',
+      t: 4000,
+      f: 3000,
+      u: 'UserC',
+      n: '丙',
+      w: { url: 'https://forum.gamer.com.tw/C.php?bsn=60076&snA=1', title: '文章C', loc: '5 樓' }
+    }
+  });
+  assert.equal(list.length, 2);
+  assert.equal(list[0].uid, 'UserC');
+  assert.equal(list[0].where.loc, undefined);
+  assert.equal(list[1].uid, 'UserA');
+  assert.equal(list[1].where, null);
+});
+
 if (process.exitCode) {
   console.error('\nUNIT TESTS FAILED');
   process.exit(1);

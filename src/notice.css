@@ -755,5 +755,370 @@ html[data-theme="dark"] .bb-boards-empty {
   color: #a1a1aa;
 }
 
+/* =========================================================
+ * Detected Blacklist List Dialog (Page-Level Modal)
+ * ========================================================= */
+.bb-blk-list-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10002;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  box-sizing: border-box;
+}
+
+.bb-blk-list-backdrop.bb-open {
+  display: flex;
+}
+
+.bb-blk-list-card {
+  width: min(720px, calc(100vw - 32px));
+  max-height: min(78vh, 680px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #18181b;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.3);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+}
+
+html[data-theme="dark"] .bb-blk-list-card {
+  background: #1e1e21;
+  color: #f4f4f5;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+.bb-blk-list-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] .bb-blk-list-header {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.bb-blk-list-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bb-blk-list-title svg {
+  width: 17px;
+  height: 17px;
+  color: #ef4444;
+  flex-shrink: 0;
+}
+
+.bb-blk-list-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bb-blk-list-search-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bb-blk-list-search-wrap[hidden] {
+  display: none;
+}
+
+.bb-blk-list-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: #f4f5f7;
+  color: #18181b;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.bb-blk-list-search:focus {
+  border-color: #117e96;
+  background: #ffffff;
+}
+
+html[data-theme="dark"] .bb-blk-list-search {
+  background: #2a2a2e;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #f4f4f5;
+}
+
+html[data-theme="dark"] .bb-blk-list-search:focus {
+  border-color: #32b8c6;
+  background: #242428;
+}
+
+.bb-blk-list-close {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #71717a;
+  font-size: 15px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.bb-blk-list-close:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: #18181b;
+}
+
+html[data-theme="dark"] .bb-blk-list-close {
+  color: #a1a1aa;
+}
+
+html[data-theme="dark"] .bb-blk-list-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f4f5;
+}
+
+.bb-blk-list-body {
+  flex: 1 1 auto;
+  min-height: 160px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #f7f8fa;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.22) transparent;
+}
+
+html[data-theme="dark"] .bb-blk-list-body {
+  background: #161618;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.bb-blk-list-empty {
+  margin: auto;
+  padding: 44px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: #71717a;
+}
+
+html[data-theme="dark"] .bb-blk-list-empty {
+  color: #a1a1aa;
+}
+
+.bb-blk-list-item {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html[data-theme="dark"] .bb-blk-list-item {
+  background: #232326;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.bb-blk-list-item-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bb-blk-list-who {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.bb-blk-list-nick {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #18181b;
+}
+
+html[data-theme="dark"] .bb-blk-list-nick {
+  color: #f4f4f5;
+}
+
+.bb-blk-list-uid {
+  font-size: 13px;
+  font-weight: 600;
+  color: #117e96 !important;
+  text-decoration: none !important;
+}
+
+.bb-blk-list-uid:hover {
+  text-decoration: underline !important;
+}
+
+html[data-theme="dark"] .bb-blk-list-uid {
+  color: #38bdf8 !important;
+}
+
+.bb-blk-list-times {
+  font-size: 12px;
+  color: #71717a;
+  white-space: nowrap;
+}
+
+html[data-theme="dark"] .bb-blk-list-times {
+  color: #a1a1aa;
+}
+
+.bb-blk-list-where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  font-size: 13px;
+}
+
+html[data-theme="dark"] .bb-blk-list-where {
+  border-top-color: rgba(255, 255, 255, 0.07);
+}
+
+.bb-blk-list-board {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #f1f5f9;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] .bb-blk-list-board {
+  background: #2c2c31;
+  border-color: rgba(255, 255, 255, 0.09);
+  color: #d4d4d8;
+}
+
+.bb-blk-list-link {
+  color: #18181b !important;
+  text-decoration: none !important;
+  font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 200px;
+}
+
+.bb-blk-list-link:hover {
+  color: #117e96 !important;
+  text-decoration: underline !important;
+}
+
+html[data-theme="dark"] .bb-blk-list-link {
+  color: #e4e4e7 !important;
+}
+
+html[data-theme="dark"] .bb-blk-list-link:hover {
+  color: #38bdf8 !important;
+}
+
+.bb-blk-list-legacy {
+  font-size: 12.5px;
+  color: #71717a;
+  font-style: italic;
+}
+
+html[data-theme="dark"] .bb-blk-list-legacy {
+  color: #9ca3af;
+}
+
+.bb-blk-list-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 18px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] .bb-blk-list-footer {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.bb-blk-list-hint {
+  font-size: 12px;
+  color: #71717a;
+}
+
+html[data-theme="dark"] .bb-blk-list-hint {
+  color: #a1a1aa;
+}
+
+.bb-blk-list-done {
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  background: transparent;
+  color: #18181b;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.bb-blk-list-done:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+html[data-theme="dark"] .bb-blk-list-done {
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f4f4f5;
+}
+
+html[data-theme="dark"] .bb-blk-list-done:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
 
 

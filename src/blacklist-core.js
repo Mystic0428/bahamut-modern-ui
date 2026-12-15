@@ -2,7 +2,61 @@
   'use strict';
 
   const SETTINGS_KEY = 'bb_blacklist_settings';
-  const CACHE_KEY = 'bb_blacklist_cache';
+  // The original shared cache has no owner. Never assign it to a login.
+  function cacheKey(owner) {
+    const id = normalizeUidKey(owner);
+    return /^[a-z0-9_]+$/.test(id) ? 'bb_blacklist_cache:' + id : null;
+  }
+
+  function cookieOwner(value) {
+    try {
+      const uid = normalizeUidKey(decodeURIComponent(value || ''));
+      return cacheKey(uid) ? uid : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function pageOwner() {
+    return cookieOwner(document.cookie.match(/(?:^|;\s*)BAHAID=([^;]+)/)?.[1]);
+  }
+
+  async function browserOwner() {
+    const cookie = await chrome.cookies.get({ url: 'https://forum.gamer.com.tw/', name: 'BAHAID' });
+    return cookieOwner(cookie?.value);
+  }
+
+  function watchPageCache(onChange) {
+    let owner;
+    let version = 0;
+    function refresh() {
+      const next = pageOwner();
+      if (owner === next) return;
+      owner = next;
+      const request = ++version;
+      onChange(owner, null);
+      const key = cacheKey(owner);
+      if (key) chrome.storage.local.get(key, res => {
+        if (request === version && owner === pageOwner()) onChange(owner, res[key] || {});
+      });
+    }
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
+      refresh();
+      const key = cacheKey(owner);
+      if (key && changes[key]) {
+        version++;
+        onChange(owner, changes[key].newValue || {});
+      }
+    });
+    window.cookieStore?.addEventListener('change', refresh);
+    window.addEventListener('pageshow', refresh);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    refresh();
+    return refresh;
+  }
+
   const MIGRATED_KEY = 'bb_blacklist_migrated_v1';
 
   const LEGACY_KEYS = Object.freeze({
@@ -89,14 +143,67 @@
     return { s: 'ok' };
   }
 
-  function buildCacheEntry(status, previousEntry, nowMs = Date.now()) {
+  function cleanStr(value, maxLen) {
+    if (typeof value !== 'string') return '';
+    const trimmed = value.replace(/\s+/g, ' ').trim();
+    if (!trimmed) return '';
+    return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
+  }
+
+  function threadUrl(raw) {
+    if (!raw) return '';
+    try {
+      const url = new URL(raw, 'https://forum.gamer.com.tw/');
+      if (url.origin !== 'https://forum.gamer.com.tw' || !/^\/(C|Co|switch)\.php$/i.test(url.pathname)) return '';
+      const bsn = url.searchParams.get('bsn');
+      const snA = url.searchParams.get('snA');
+      if (!/^\d+$/.test(bsn) || !/^\d+$/.test(snA)) return '';
+      return 'https://forum.gamer.com.tw/C.php?bsn=' + bsn + '&snA=' + snA;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function sanitizeWhere(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {};
+    const url = threadUrl(raw.url);
+    if (url) out.url = url;
+    const title = cleanStr(raw.title, 100);
+    if (title) out.title = title;
+    const board = cleanStr(raw.board, 40);
+    if (board) out.board = board;
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
+  function sanitizeMeta(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const out = {};
+    const u = cleanStr(raw.u, 64);
+    if (u) out.u = u;
+    const n = cleanStr(raw.n, 64);
+    if (n) out.n = n;
+    const w = sanitizeWhere(raw.w);
+    if (w) out.w = w;
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
+  function buildCacheEntry(status, previousEntry, nowMs = Date.now(), meta = null) {
     const entry = { s: status, t: nowMs };
     if (status === 'blocked') {
-      const prevFirst =
-        previousEntry && previousEntry.s === 'blocked'
-          ? previousEntry.f || previousEntry.t
-          : null;
+      const wasBlocked = Boolean(previousEntry && previousEntry.s === 'blocked');
+      const prevFirst = wasBlocked ? previousEntry.f || previousEntry.t : null;
       entry.f = Number.isFinite(prevFirst) ? prevFirst : nowMs;
+
+      const cleanMeta = sanitizeMeta(meta);
+      const prevMeta = wasBlocked ? sanitizeMeta(previousEntry) : null;
+      const u = cleanMeta?.u || prevMeta?.u;
+      const n = cleanMeta?.n || prevMeta?.n;
+      // Preserve where first detected; backfill if missing
+      const w = prevMeta?.w || cleanMeta?.w;
+      if (u) entry.u = u;
+      if (n) entry.n = n;
+      if (w) entry.w = w;
     }
     return entry;
   }
@@ -115,6 +222,10 @@
     const out = { s: raw.s, t: raw.t };
     if (raw.s === 'blocked') {
       out.f = Number.isFinite(raw.f) ? raw.f : raw.t;
+      const meta = sanitizeMeta(raw);
+      if (meta?.u) out.u = meta.u;
+      if (meta?.n) out.n = meta.n;
+      if (meta?.w) out.w = meta.w;
     }
     return out;
   }
@@ -141,6 +252,21 @@
         if (entry.s === 'blocked') candidates.push(entry.f || entry.t);
         const valid = candidates.filter((v) => Number.isFinite(v));
         next.f = valid.length > 0 ? Math.min(...valid) : next.t;
+
+        const u = newer.u || current.u || entry.u;
+        const n = newer.n || current.n || entry.n;
+        const earliest =
+          current.s === 'blocked' && entry.s === 'blocked'
+            ? (current.f || current.t) <= (entry.f || entry.t)
+              ? current
+              : entry
+            : current.s === 'blocked'
+              ? current
+              : entry;
+        const w = earliest.w || current.w || entry.w;
+        if (u) next.u = u;
+        if (n) next.n = n;
+        if (w) next.w = w;
       }
       merged[key] = next;
     };
@@ -157,6 +283,26 @@
     }
 
     return merged;
+  }
+
+  function getBlockedList(cacheObj) {
+    if (!cacheObj || typeof cacheObj !== 'object') return [];
+    const list = [];
+    for (const [rawKey, rawEntry] of Object.entries(cacheObj)) {
+      const key = normalizeUidKey(rawKey);
+      const entry = sanitizeCacheEntry(rawEntry);
+      if (!key || !entry || entry.s !== 'blocked') continue;
+      list.push({
+        key,
+        uid: entry.u || key,
+        nick: entry.n || '',
+        detectedAt: entry.f || entry.t,
+        lastCheckedAt: entry.t,
+        where: entry.w || null
+      });
+    }
+    list.sort((a, b) => b.detectedAt - a.detectedAt || b.lastCheckedAt - a.lastCheckedAt);
+    return list;
   }
 
   function formatTime(ms) {
@@ -227,9 +373,10 @@
       }
     }
 
-    function enqueue(uid, worker) {
-      const key = normalizeUidKey(uid);
-      if (!key) {
+    function enqueue(uid, worker, scope = '') {
+      const target = normalizeUidKey(uid);
+      const key = scope + ":" + target;
+      if (!target) {
         return Promise.resolve({ s: 'unknown' });
       }
       if (inFlight.has(key)) {
@@ -257,7 +404,7 @@
 
   const api = Object.freeze({
     SETTINGS_KEY,
-    CACHE_KEY,
+    cacheKey, pageOwner, browserOwner, watchPageCache,
     MIGRATED_KEY,
     LEGACY_KEYS,
     DEFAULT_SETTINGS,
@@ -267,10 +414,13 @@
     normalizeSettings,
     normalizeUidKey,
     uidFromHref,
+    threadUrl,
+    sanitizeWhere,
     parseShopResponse,
     buildCacheEntry,
     isCacheValid,
     mergeCacheEntries,
+    getBlockedList,
     formatTime,
     formatBadgeText,
     formatBadgeTitle,

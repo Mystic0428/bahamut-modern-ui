@@ -14,7 +14,7 @@
         <span class="bb-popup-dot" aria-hidden="true"></span>
         <span class="bb-popup-title">巴哈姆特現代介面重構</span>
       </div>
-      <span class="bb-popup-version" id="versionPill">v0.9.0</span>
+      <span class="bb-popup-version" id="versionPill">v0.9.1</span>
     </header>
 
     <!-- Card Canvas (matches .bb-x-card layout) -->
@@ -155,7 +155,7 @@
 
           <div class="bb-blk-cache-bar">
             <div class="bb-blk-cache-meta">
-              <span class="bb-blk-cache-count" id="blkCacheCount">已快取 0 人（偵測到 0 人）</span>
+              <span class="bb-blk-cache-count" id="blkCacheCount">已快取 <span id="blkTotalCount">0</span> 人（<button type="button" class="bb-blk-detected-link" id="blkDetectedLink" title="點擊開啟黑名單列表">偵測到 0 人</button>）</span>
               <span class="bb-blk-cache-status" id="blkCacheStatus" aria-live="polite"></span>
             </div>
             <button type="button" class="bb-btn-secondary" id="blkClearCacheBtn">清除偵測快取</button>
@@ -188,6 +188,34 @@
       </a>
     </footer>
   </div>
+
+  <!-- Detected Blacklist Dialog -->
+  <dialog class="bb-blk-dialog" id="blkListDialog" aria-labelledby="blkDialogTitle">
+    <div class="bb-blk-dialog-card">
+      <header class="bb-blk-dialog-head">
+        <div class="bb-blk-dialog-title-wrap">
+          <h2 class="bb-blk-dialog-title" id="blkDialogTitle">已偵測到的黑名單</h2>
+          <span class="bb-blk-dialog-count" id="blkDialogCount">0</span>
+        </div>
+        <button type="button" class="bb-blk-dialog-close" id="blkDialogCloseBtn" title="關閉 (Esc)" aria-label="關閉">✕</button>
+      </header>
+      <div class="bb-blk-dialog-search-wrap" id="blkDialogSearchWrap" hidden>
+        <input
+          type="search"
+          class="bb-blk-dialog-search"
+          id="blkDialogSearch"
+          placeholder="搜尋帳號、暱稱、看板或文章標題…"
+          autocomplete="off"
+        />
+      </div>
+      <div class="bb-blk-dialog-body" id="blkDialogBody"></div>
+      <footer class="bb-blk-dialog-foot">
+        <span class="bb-blk-dialog-hint" id="blkDialogHint">點擊帳號可開小屋，點擊來源可開啟討論串</span>
+        <button type="button" class="bb-btn-secondary" id="blkDialogDoneBtn">關閉</button>
+      </footer>
+    </div>
+  </dialog>
+
   <script src="blacklist-core.js"></script>
   <script src="popup.js"></script>
 </body>
