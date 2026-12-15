@@ -225,6 +225,54 @@ export async function run(ctx) {
           }
         ]
       }
+    },
+    readOnMobile: {
+      data: {
+        list: [
+          {
+            new: false,
+            url: `https://forum.gamer.com.tw/Co.php?bsn=${bsn}&sn=${sn3}`,
+            message: '手機先讀過的最新單樓留言',
+            date: '剛剛',
+            image: '',
+            notificationKey: 'm_k1',
+            switch: { onoff: true, name: 'ForumComment', id: 6 }
+          },
+          {
+            new: false,
+            url: `https://forum.gamer.com.tw/Co.php?bsn=${bsn}&sn=${sn1}`,
+            message: '較早的已讀推文',
+            date: '5 分鐘前',
+            image: '',
+            notificationKey: 'm_k2',
+            switch: { onoff: true, name: 'ForumGp', id: 7 }
+          }
+        ]
+      }
+    },
+    otherUnreadOnly: {
+      data: {
+        list: [
+          {
+            new: true,
+            url: `https://forum.gamer.com.tw/C.php?bsn=${bsn}&snA=594573`,
+            message: '在討論串中有了新的回應',
+            date: '剛剛',
+            image: '',
+            notificationKey: 'o_k1',
+            switch: { onoff: true, name: 'ForumReply', id: 8 }
+          },
+          {
+            new: true,
+            url: 'https://mailbox.gamer.com.tw/',
+            message: '你有一封新站內信',
+            date: '1 分鐘前',
+            image: '',
+            notificationKey: 'o_k2',
+            switch: { onoff: true, name: 'MailboxNew', id: 9 }
+          }
+        ]
+      }
     }
   };
 
@@ -910,6 +958,107 @@ export async function run(ctx) {
   await sleep(200);
   const singleAfterEsc2 = await evalJs(`!document.querySelector('.bb-notice-dialog-backdrop:not(.bb-notice-wall-backdrop)').classList.contains('bb-open')`);
   assert(singleAfterEsc2, 'Single-floor dialog: second Escape closed dialog cleanly');
+
+  // -------------------------------------------------------
+  // 7. Improved Empty / Fallback UX Scenarios (Read on mobile, Other unread + cache, True zero cards)
+  // -------------------------------------------------------
+  await evalJs(`(() => {
+    const popover = document.querySelector('.notice-popover');
+    if (popover) popover.style.display = 'none';
+  })()`);
+
+  // 7a. Already read on mobile (0 new items, API has recently-read Co.php sn3) -> opens cards directly, zero blocking dialog, zero info bar!
+  payloadMode = 'readOnMobile';
+  await mountAndShowBadge('1');
+  await realClick('.bb-unread-wall-pill', { scrollIntoView: false });
+  await sleep(1000);
+  const mobileReadState = await evalJs(`(() => {
+    const c0 = document.querySelector('.bb-notice-wall-slot[data-bb-wall-slot="0"] .bb-wall-card');
+    const c0Tag = c0?.querySelector('.bb-wall-header-tag');
+    const nextBtn = document.querySelector('.bb-wall-edge-btn--next');
+    return {
+      isStatusCard: Boolean(document.querySelector('.bb-wall-card--status')),
+      hasOtherBar: Boolean(document.querySelector('.bb-wall-other-notice-bar')),
+      slotCount: document.querySelectorAll('.bb-notice-wall-slot').length,
+      c0OpenHref: c0?.querySelector('.bb-notice-dialog-ext')?.href || '',
+      c0TagIsOld: Boolean(c0Tag?.classList.contains('bb-wall-header-tag--old')),
+      nextIsOld: Boolean(nextBtn?.classList.contains('bb-wall-edge-btn--old'))
+    };
+  })()`);
+  assert(!mobileReadState.isStatusCard && !mobileReadState.hasOtherBar, 'Read-on-mobile scenario opens cards directly with zero blocking dialog and zero warning bar');
+  assert(mobileReadState.c0OpenHref.includes(`sn=${sn3}`) && mobileReadState.c0TagIsOld && mobileReadState.nextIsOld, `Read-on-mobile synced latest read floor sn=${sn3} to Card 0 in gray (${JSON.stringify(mobileReadState)})`);
+  await realKey('Escape');
+  await sleep(220);
+
+  // 7b. Unread is non-single-floor (2 ForumReply/MailboxNew) while cache has cards -> opens cards + slim non-blocking info bar (Light & Dark)
+  payloadMode = 'otherUnreadOnly';
+  await mountAndShowBadge('2');
+  await realClick('.bb-unread-wall-pill', { scrollIntoView: false });
+  await sleep(800);
+  const otherBarState = await evalJs(`(() => {
+    const bar = document.querySelector('.bb-wall-other-notice-bar');
+    return {
+      isStatusCard: Boolean(document.querySelector('.bb-wall-card--status')),
+      slotCount: document.querySelectorAll('.bb-notice-wall-slot').length,
+      barText: bar?.querySelector('.bb-wall-other-notice-text')?.textContent?.trim() || '',
+      barLink: bar?.querySelector('.bb-wall-other-notice-link')?.href || '',
+      hasMegaphoneSvg: Boolean(bar?.querySelector('.bb-wall-other-notice-icon svg path[d^="M12.6826"]'))
+    };
+  })()`);
+  assert(!otherBarState.isStatusCard && otherBarState.slotCount >= 2, 'Non-single-floor unread with cache opens wall cards directly instead of blocking dialog');
+  assert(otherBarState.barText.includes('共 2 則') && otherBarState.barLink.includes('notifylist.php') && otherBarState.hasMegaphoneSvg, `Slim info bar shows exact count, megaphone icon, and notifylist link (${JSON.stringify(otherBarState)})`);
+
+  await screenshot('harness/.artifacts/ux_wall_other_notice_bar_light.png');
+  await evalJs(`document.documentElement.setAttribute('data-theme', 'dark')`);
+  await sleep(180);
+  await screenshot('harness/.artifacts/ux_wall_other_notice_bar_dark.png');
+  await evalJs(`document.documentElement.removeAttribute('data-theme')`);
+  await sleep(120);
+
+  await realClick('.bb-wall-other-notice-close', { scrollIntoView: false });
+  await sleep(120);
+  const barDismissedCleanly = await evalJs(`!document.querySelector('.bb-wall-other-notice-bar') && document.querySelector('.bb-notice-wall-backdrop').classList.contains('bb-open')`);
+  assert(barDismissedCleanly, 'Closing slim info bar removes bar while keeping wall open');
+  await realKey('Escape');
+  await sleep(220);
+
+  // 7c. Truly zero cards (clear sessionStorage cache, reload, API returns ONLY non-single-floor items) -> shows status card with megaphone SVG
+  await evalJs(`sessionStorage.removeItem('bb_unread_wall_cache_v1')`);
+  const reload2Done = new Promise((resolve) => {
+    const t = setTimeout(resolve, 15000);
+    cdp.on('Page.loadEventFired', () => {
+      clearTimeout(t);
+      resolve();
+    });
+  });
+  await cdp.send('Page.reload');
+  await reload2Done;
+  await sleep(1100);
+
+  payloadMode = 'otherUnreadOnly';
+  await mountAndShowBadge('2');
+  await realClick('.bb-unread-wall-pill', { scrollIntoView: false });
+  await sleep(500);
+  const trueEmptyState = await evalJs(`(() => {
+    const iconSvg = document.querySelector('.bb-wall-status-icon svg');
+    return {
+      isStatusCard: Boolean(document.querySelector('.bb-wall-card--status')),
+      msg: document.querySelector('.bb-wall-status-msg')?.textContent?.trim() || '',
+      link: document.querySelector('.bb-wall-status-btn--primary')?.href || '',
+      hasMegaphoneSvg: Boolean(iconSvg?.querySelector('path[d^="M12.6826"]'))
+    };
+  })()`);
+  assert(
+    trueEmptyState.isStatusCard && trueEmptyState.msg.includes('沒有可預覽') && trueEmptyState.link.includes('notifylist.php') && trueEmptyState.hasMegaphoneSvg,
+    `Truly zero-card fallback renders status card with Bahamut megaphone SVG (${JSON.stringify(trueEmptyState)})`
+  );
+  await screenshot('harness/.artifacts/ux_wall_true_empty_status_light.png');
+  await evalJs(`document.documentElement.setAttribute('data-theme', 'dark')`);
+  await sleep(180);
+  await screenshot('harness/.artifacts/ux_wall_true_empty_status_dark.png');
+  await evalJs(`document.documentElement.removeAttribute('data-theme')`);
+  await realKey('Escape');
+  await sleep(200);
 
   return { ok: true, assertionsCount: assertions.length, assertions };
 }

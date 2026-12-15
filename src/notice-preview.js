@@ -589,6 +589,13 @@
 
     const NOTIFICATION_API_URL = 'https://api.gamer.com.tw/common/v1/navigation_notification.php?type=0';
     const ALL_NOTICES_URL = 'https://home.gamer.com.tw/notifylist.php?t=A';
+    const MEGAPHONE_SVG_HTML = `
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12.6826 3.77795C12.4053 3.60103 12.0562 3.5819 11.7597 3.72535L5.53397 6.70913H2.4163C1.89031 6.70913 1.45996 7.13948 1.45996 7.66547V16.3442C1.45996 16.8702 1.89031 17.3006 2.4163 17.3006H5.53397L11.7597 20.2844C11.8888 20.3465 12.0323 20.38 12.171 20.38C12.3479 20.38 12.5248 20.3322 12.6826 20.2318C12.9599 20.0548 13.1273 19.7536 13.1273 19.4237V4.58606C13.1273 4.25612 12.9599 3.95009 12.6826 3.77795V3.77795Z"/>
+        <path d="M18.9524 12.1716C18.9524 10.1908 17.7727 8.41649 15.9542 7.64483C15.4528 7.43348 14.8778 7.6694 14.6664 8.16582C14.4551 8.66716 14.691 9.24222 15.1874 9.45357C16.2835 9.91558 16.9863 10.9821 16.9863 12.1716C16.9863 13.361 16.2933 14.403 15.2218 14.87C14.7254 15.0862 14.4993 15.6662 14.7156 16.1626C14.8778 16.5312 15.2366 16.7524 15.615 16.7524C15.7477 16.7524 15.8804 16.7278 16.0082 16.6689C17.7924 15.8874 18.9474 14.118 18.9474 12.1667L18.9524 12.1716Z"/>
+        <path d="M17.9988 5.34954C17.4975 5.13819 16.9224 5.37411 16.7111 5.87053C16.4997 6.37187 16.7307 6.94693 17.2321 7.15828C19.2522 8.0135 20.5596 9.98443 20.5596 12.1815C20.5596 14.3785 19.2816 16.3052 17.3009 17.1752C16.8045 17.3914 16.5784 17.9714 16.7946 18.4678C16.9568 18.8364 17.3156 19.0576 17.6941 19.0576C17.8268 19.0576 17.9595 19.033 18.0873 18.9741C20.7807 17.7895 22.5256 15.1256 22.5256 12.1815C22.5256 9.23734 20.7463 6.51441 17.9988 5.34954Z"/>
+      </svg>
+    `;
     const ALLOWED_SWITCH_META = {
       ForumComment: { label: '新留言', tone: 'comment' },
       ForumCommentReply: { label: '回覆留言', tone: 'reply' },
@@ -603,13 +610,7 @@
     pillBtn.className = 'bb-unread-wall-pill';
     pillBtn.setAttribute('aria-label', '開啟未讀通知動態牆');
     pillBtn.innerHTML = `
-      <span class="bb-unread-wall-pill-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M12.6826 3.77795C12.4053 3.60103 12.0562 3.5819 11.7597 3.72535L5.53397 6.70913H2.4163C1.89031 6.70913 1.45996 7.13948 1.45996 7.66547V16.3442C1.45996 16.8702 1.89031 17.3006 2.4163 17.3006H5.53397L11.7597 20.2844C11.8888 20.3465 12.0323 20.38 12.171 20.38C12.3479 20.38 12.5248 20.3322 12.6826 20.2318C12.9599 20.0548 13.1273 19.7536 13.1273 19.4237V4.58606C13.1273 4.25612 12.9599 3.95009 12.6826 3.77795V3.77795Z"/>
-          <path d="M18.9524 12.1716C18.9524 10.1908 17.7727 8.41649 15.9542 7.64483C15.4528 7.43348 14.8778 7.6694 14.6664 8.16582C14.4551 8.66716 14.691 9.24222 15.1874 9.45357C16.2835 9.91558 16.9863 10.9821 16.9863 12.1716C16.9863 13.361 16.2933 14.403 15.2218 14.87C14.7254 15.0862 14.4993 15.6662 14.7156 16.1626C14.8778 16.5312 15.2366 16.7524 15.615 16.7524C15.7477 16.7524 15.8804 16.7278 16.0082 16.6689C17.7924 15.8874 18.9474 14.118 18.9474 12.1667L18.9524 12.1716Z"/>
-          <path d="M17.9988 5.34954C17.4975 5.13819 16.9224 5.37411 16.7111 5.87053C16.4997 6.37187 16.7307 6.94693 17.2321 7.15828C19.2522 8.0135 20.5596 9.98443 20.5596 12.1815C20.5596 14.3785 19.2816 16.3052 17.3009 17.1752C16.8045 17.3914 16.5784 17.9714 16.7946 18.4678C16.9568 18.8364 17.3156 19.0576 17.6941 19.0576C17.8268 19.0576 17.9595 19.033 18.0873 18.9741C20.7807 17.7895 22.5256 15.1256 22.5256 12.1815C22.5256 9.23734 20.7463 6.51441 17.9988 5.34954Z"/>
-        </svg>
-      </span>
+      <span class="bb-unread-wall-pill-icon" aria-hidden="true">${MEGAPHONE_SVG_HTML}</span>
       <span class="bb-unread-wall-pill-text"></span>
       <span class="bb-unread-wall-pill-dismiss" role="button" tabindex="0" title="收起" aria-label="收起最近通知">✕</span>
     `;
@@ -1033,13 +1034,16 @@
       syncPillVisibility();
     }
 
-    function mergeIntoRecentCache(newItems, { resetDismissed = true } = {}) {
-      if (!Array.isArray(newItems) || newItems.length === 0) return cachedWallItems;
+    function mergeIntoRecentCache(newItems, { resetDismissed = true, allowEmptyIncoming = false } = {}) {
+      const hasIncoming = Array.isArray(newItems) && newItems.length > 0;
+      if (!hasIncoming && !allowEmptyIncoming) return cachedWallItems;
       const byKey = new Map();
-      for (const item of newItems) {
-        const normalized = normalizeCachedWallItem(item);
-        if (normalized?.key && !byKey.has(normalized.key)) {
-          byKey.set(normalized.key, normalized);
+      if (hasIncoming) {
+        for (const item of newItems) {
+          const normalized = normalizeCachedWallItem(item);
+          if (normalized?.key && !byKey.has(normalized.key)) {
+            byKey.set(normalized.key, normalized);
+          }
         }
       }
       for (const oldItem of cachedWallItems) {
@@ -1052,11 +1056,11 @@
       }
       cachedWallItems = Array.from(byKey.values()).slice(0, WALL_CACHE_MAX_ITEMS);
       cachedLastIndex = 0;
-      if (resetDismissed) {
+      if (resetDismissed && cachedWallItems.length > 0) {
         cachedDismissed = false;
       }
       saveWallCache();
-      if (wallSyncChannel) {
+      if (wallSyncChannel && cachedWallItems.length > 0) {
         try {
           wallSyncChannel.postMessage({ type: 'wall-synced', items: cachedWallItems });
         } catch (_) {}
@@ -1187,30 +1191,50 @@
       return [];
     }
 
+    function parseSingleFloorNoticeTarget(item) {
+      if (!item) return null;
+      const switchName = item?.switch?.name;
+      if (!switchName || !Object.prototype.hasOwnProperty.call(ALLOWED_SWITCH_META, switchName)) {
+        return null;
+      }
+      if (!item.url || typeof item.url !== 'string') return null;
+
+      let parsed;
+      try {
+        parsed = new URL(item.url, 'https://forum.gamer.com.tw/');
+      } catch (_) {
+        return null;
+      }
+      if (parsed.origin !== 'https://forum.gamer.com.tw' || !/^\/Co\.php$/i.test(parsed.pathname)) {
+        return null;
+      }
+
+      const bsn = parsed.searchParams.get('bsn');
+      const sn = parsed.searchParams.get('sn');
+      if (!bsn || !sn) return null;
+      return { switchName, parsed, bsn, sn };
+    }
+
+    function countUnsupportedNewNotifications(rawList) {
+      if (!Array.isArray(rawList)) return 0;
+      let count = 0;
+      for (const item of rawList) {
+        if (!item || item.new !== true) continue;
+        if (!parseSingleFloorNoticeTarget(item)) {
+          count++;
+        }
+      }
+      return count;
+    }
+
     function parseAndMergeNotifications(rawList, { onlyNew = true } = {}) {
       const byFloorKey = new Map();
 
       for (const item of rawList) {
         if (!item || (onlyNew && item.new !== true)) continue;
-        const switchName = item?.switch?.name;
-        if (!switchName || !Object.prototype.hasOwnProperty.call(ALLOWED_SWITCH_META, switchName)) {
-          continue;
-        }
-        if (!item.url || typeof item.url !== 'string') continue;
-
-        let parsed;
-        try {
-          parsed = new URL(item.url, 'https://forum.gamer.com.tw/');
-        } catch (_) {
-          continue;
-        }
-        if (parsed.origin !== 'https://forum.gamer.com.tw' || !/^\/Co\.php$/i.test(parsed.pathname)) {
-          continue;
-        }
-
-        const bsn = parsed.searchParams.get('bsn');
-        const sn = parsed.searchParams.get('sn');
-        if (!bsn || !sn) continue;
+        const target = parseSingleFloorNoticeTarget(item);
+        if (!target) continue;
+        const { switchName, parsed, bsn, sn } = target;
 
         const floorKey = `${bsn}:${sn}`;
         const hash = parsed.hash || '';
@@ -1748,7 +1772,29 @@
       return container;
     }
 
-    function renderWallCards(mergedItems, { initialIndex = 0 } = {}) {
+    function buildOtherNoticeBarEl({ otherNewCount, hasNewSingleFloor }) {
+      const bar = document.createElement('div');
+      bar.className = 'bb-wall-other-notice-bar';
+      bar.setAttribute('role', 'status');
+      bar.setAttribute('aria-live', 'polite');
+      bar.innerHTML = `
+        <span class="bb-wall-other-notice-icon" aria-hidden="true">${MEGAPHONE_SVG_HTML}</span>
+        <span class="bb-wall-other-notice-text"></span>
+        <a class="bb-wall-other-notice-link" href="${ALL_NOTICES_URL}" target="_blank" rel="noopener">查看全部通知 ↗</a>
+        <button type="button" class="bb-wall-other-notice-close" title="關閉提示" aria-label="關閉提示">✕</button>
+      `;
+      const textEl = bar.querySelector('.bb-wall-other-notice-text');
+      textEl.textContent = hasNewSingleFloor
+        ? `另有 ${otherNewCount} 則其他類型未讀通知（如文章新回應／站內信）`
+        : `本次未讀通知為其他類型（共 ${otherNewCount} 則，如文章新回應／站內信），以下顯示最近單樓通知`;
+      bar.querySelector('.bb-wall-other-notice-close')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        bar.remove();
+      });
+      return bar;
+    }
+
+    function renderWallCards(mergedItems, { initialIndex = 0, otherNewCount = 0, hasNewSingleFloor = true } = {}) {
       items = mergedItems;
       slots = [];
       activeIndex = 0;
@@ -1778,6 +1824,11 @@
           <div class="bb-notice-dialog-body">${buildSplitSkeletonHTML()}</div>
           <button type="button" class="bb-wall-peek-cover" aria-label="切換至此通知卡片"></button>
         `;
+
+        if (idx === 0 && otherNewCount > 0) {
+          const bodyNode = cardEl.querySelector('.bb-notice-dialog-body');
+          cardEl.insertBefore(buildOtherNoticeBarEl({ otherNewCount, hasNewSingleFloor }), bodyNode);
+        }
 
         const headerMainEl = cardEl.querySelector('.bb-wall-header-main');
         headerMainEl.appendChild(buildHeaderTagsEl(item, idx));
@@ -1850,7 +1901,7 @@
             </div>
             <div class="bb-notice-dialog-body bb-wall-status-body">
               <div class="bb-wall-status-box">
-                <div class="bb-wall-status-icon" aria-hidden="true">🔔</div>
+                <div class="bb-wall-status-icon" aria-hidden="true">${MEGAPHONE_SVG_HTML}</div>
                 <div class="bb-wall-status-msg"></div>
                 <div class="bb-wall-status-sub"></div>
                 <div class="bb-wall-status-actions">
@@ -1958,19 +2009,41 @@
         window.dispatchEvent(new CustomEvent('bb:clear-notice-badge', { detail: { broadcast: true } }));
 
         const rawList = extractNotificationList(payload);
-        const merged = parseAndMergeNotifications(rawList);
+        const newSingleFloor = parseAndMergeNotifications(rawList, { onlyNew: true });
+        const otherNewCount = countUnsupportedNewNotifications(rawList);
 
-        if (merged.length === 0) {
-          renderStatusCard({
-            title: '未讀通知動態牆',
-            message: '目前沒有未讀的單樓留言／推文通知',
-            subtext: '其他類型通知（如文章新回應、投票結束、站內信或登入紀錄）可前往巴哈通知中心查看。'
+        if (newSingleFloor.length > 0) {
+          const combined = mergeIntoRecentCache(newSingleFloor, { resetDismissed: true });
+          renderWallCards(combined, {
+            initialIndex: 0,
+            otherNewCount,
+            hasNewSingleFloor: true
           });
           return;
         }
 
-        const combined = mergeIntoRecentCache(merged, { resetDismissed: true });
-        renderWallCards(combined, { initialIndex: 0 });
+        // Zero unread single-floor notices (already read elsewhere, or unread was non-single-floor):
+        // Fall back to recent read single-floor notices from API + existing cache instead of blocking with an empty dialog.
+        const recentSingleFloor = parseAndMergeNotifications(rawList, { onlyNew: false });
+        const fallbackItems = mergeIntoRecentCache(recentSingleFloor, {
+          resetDismissed: true,
+          allowEmptyIncoming: true
+        });
+
+        if (fallbackItems.length > 0) {
+          renderWallCards(fallbackItems, {
+            initialIndex: 0,
+            otherNewCount,
+            hasNewSingleFloor: false
+          });
+          return;
+        }
+
+        renderStatusCard({
+          title: '未讀通知動態牆',
+          message: '目前沒有可預覽的單樓留言／推文通知',
+          subtext: '其他類型通知（如文章新回應、投票結束、站內信或登入紀錄）可前往巴哈通知中心查看。'
+        });
       } catch (err) {
         if (sessionId !== wallSessionId || !wallOpen) return;
         renderStatusCard({

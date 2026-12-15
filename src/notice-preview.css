@@ -1825,6 +1825,110 @@ html[data-theme="dark"] .bb-wall-edge-btn.bb-wall-edge-btn--old.bb-visible:hover
   white-space: nowrap;
 }
 
+/* Slim Non-Blocking Info Bar for Non-Single-Floor Unread Notices */
+.bb-wall-other-notice-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 18px;
+  background: rgba(17, 126, 150, 0.08);
+  border-bottom: 1px solid rgba(17, 126, 150, 0.16);
+  color: #0e5f72;
+  font-size: 12.5px;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] .bb-wall-other-notice-bar {
+  background: rgba(20, 150, 171, 0.14);
+  border-bottom-color: rgba(50, 184, 198, 0.22);
+  color: #bceef4;
+}
+
+.bb-wall-other-notice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: #117e96;
+}
+
+html[data-theme="dark"] .bb-wall-other-notice-icon {
+  color: #32b8c6;
+}
+
+.bb-wall-other-notice-icon svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.bb-wall-other-notice-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.bb-wall-other-notice-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #117e96 !important;
+  background: rgba(17, 126, 150, 0.12);
+  text-decoration: none !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease;
+}
+
+.bb-wall-other-notice-link:hover {
+  background: rgba(17, 126, 150, 0.22);
+}
+
+html[data-theme="dark"] .bb-wall-other-notice-link {
+  color: #5cd4e2 !important;
+  background: rgba(50, 184, 198, 0.18);
+}
+
+html[data-theme="dark"] .bb-wall-other-notice-link:hover {
+  background: rgba(50, 184, 198, 0.28);
+}
+
+.bb-wall-other-notice-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, opacity 0.14s ease;
+}
+
+.bb-wall-other-notice-close:hover {
+  background: rgba(17, 126, 150, 0.14);
+  opacity: 1;
+}
+
+html[data-theme="dark"] .bb-wall-other-notice-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
 /* Empty & Error Status Card */
 .bb-wall-card--status {
   max-width: 640px;
@@ -1849,9 +1953,26 @@ html[data-theme="dark"] .bb-wall-edge-btn.bb-wall-edge-btn--old.bb-visible:hover
 }
 
 .bb-wall-status-icon {
-  font-size: 34px;
-  line-height: 1;
-  margin-bottom: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(17, 126, 150, 0.1);
+  color: #117e96;
+  margin-bottom: 6px;
+}
+
+.bb-wall-status-icon svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+
+html[data-theme="dark"] .bb-wall-status-icon {
+  background: rgba(50, 184, 198, 0.14);
+  color: #32b8c6;
 }
 
 .bb-wall-status-msg {

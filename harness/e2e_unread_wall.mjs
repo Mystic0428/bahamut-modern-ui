@@ -567,7 +567,7 @@ export async function run(ctx) {
   );
 
   // -------------------------------------------------------
-  // 9. Empty state check (API returns only excluded / read items)
+  // 9. Non-single-floor unread fallback (with existing cache -> opens cards + slim info bar)
   // -------------------------------------------------------
   mockPayloadMode = 'empty';
   await evalJs(`(() => {
@@ -579,17 +579,29 @@ export async function run(ctx) {
   })()`);
   await sleep(200);
   await realClick('.bb-unread-wall-pill');
-  await sleep(450);
+  await sleep(600);
 
-  const emptyState = await evalJs(`(() => {
-    const msg = document.querySelector('.bb-wall-status-msg')?.textContent?.trim() || '';
-    const link = document.querySelector('.bb-wall-status-btn--primary')?.href || '';
-    return { msg, link };
+  const fallbackWithBar = await evalJs(`(() => {
+    const bar = document.querySelector('.bb-wall-other-notice-bar');
+    const c0Tag = document.querySelector('.bb-notice-wall-slot[data-bb-wall-slot="0"] .bb-wall-header-tag');
+    return {
+      isStatusCard: Boolean(document.querySelector('.bb-wall-card--status')),
+      slotCount: document.querySelectorAll('.bb-notice-wall-slot').length,
+      c0TagIsOld: Boolean(c0Tag?.classList.contains('bb-wall-header-tag--old')),
+      barText: bar?.querySelector('.bb-wall-other-notice-text')?.textContent?.trim() || '',
+      barLink: bar?.querySelector('.bb-wall-other-notice-link')?.href || ''
+    };
   })()`);
-  assert(emptyState.msg.includes('沒有未讀'), `Empty state message displayed ("${emptyState.msg}")`);
-  assert(emptyState.link.includes('notifylist.php'), `Empty state provides link to all notifications ("${emptyState.link}")`);
+  assert(!fallbackWithBar.isStatusCard && fallbackWithBar.slotCount >= 1, `Non-single-floor unread with recent cache opens cards directly without blocking dialog (slots=${fallbackWithBar.slotCount})`);
+  assert(fallbackWithBar.c0TagIsOld, 'Fallback cards render neutral gray old tags');
+  assert(fallbackWithBar.barText.includes('其他類型') && fallbackWithBar.barLink.includes('notifylist.php'), `Non-blocking info bar displayed with notifylist link ("${fallbackWithBar.barText}")`);
 
-  await screenshot('harness/.artifacts/wall_empty_state.png');
+  await screenshot('harness/.artifacts/wall_other_notice_fallback.png');
+  await realClick('.bb-wall-other-notice-close', { scrollIntoView: false });
+  await sleep(120);
+  const barClosed = await evalJs(`!document.querySelector('.bb-wall-other-notice-bar') && document.querySelector('.bb-notice-wall-backdrop').classList.contains('bb-open')`);
+  assert(barClosed, 'Clicking × dismissed slim info bar while keeping notification wall open');
+
   await realKey('Escape');
   await sleep(250);
 
