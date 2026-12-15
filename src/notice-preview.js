@@ -395,9 +395,11 @@
         const firstTitle = postsToShow[0]?.querySelector('.c-post__header__title')?.textContent?.trim();
         if (firstTitle) titleEl.textContent = firstTitle;
 
+        const thread = S.readThreadSource(doc, fetchUrl);
         const frag = document.createDocumentFragment();
         for (const post of postsToShow) {
           const imported = document.importNode(post, true);
+          S.previewThreads.set(imported, thread);
           imported.querySelectorAll('img.lazyload[data-src], iframe.lazyload[data-src]').forEach((el) => {
             el.src = el.getAttribute('data-src');
             el.classList.remove('lazyload');
@@ -1626,9 +1628,11 @@
         }
 
         const frag = document.createDocumentFragment();
+        const thread = S.readThreadSource(doc, slot.item.fetchUrl);
         const postIds = [];
         for (const post of posts) {
           const imported = document.importNode(post, true);
+          S.previewThreads.set(imported, thread);
           imported.querySelectorAll('img.lazyload[data-src], iframe.lazyload[data-src]').forEach((el) => {
             el.src = el.getAttribute('data-src');
             el.classList.remove('lazyload');

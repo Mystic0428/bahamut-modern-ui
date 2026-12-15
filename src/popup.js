@@ -103,8 +103,7 @@ function renderBlacklistDialog() {
           item.uid,
           item.nick,
           item.where?.title || '',
-          item.where?.board || '',
-          item.where?.loc || ''
+          item.where?.board || ''
         ]
           .join(' ')
           .toLowerCase();
@@ -190,22 +189,14 @@ function renderBlacklistDialog() {
     const whereWrap = document.createElement('div');
     whereWrap.className = 'bb-blk-item-where';
 
-    if (item.where && (item.where.title || item.where.url || item.where.loc)) {
-      if (item.where.board || item.where.loc) {
+    if (item.where && (item.where.title || item.where.url)) {
+      if (item.where.board) {
         const metaRow = document.createElement('div');
         metaRow.className = 'bb-blk-item-where-meta';
-        if (item.where.board) {
-          const boardEl = document.createElement('span');
-          boardEl.className = 'bb-blk-item-board';
-          boardEl.textContent = item.where.board;
-          metaRow.appendChild(boardEl);
-        }
-        if (item.where.loc) {
-          const locEl = document.createElement('span');
-          locEl.className = 'bb-blk-item-loc';
-          locEl.textContent = item.where.loc;
-          metaRow.appendChild(locEl);
-        }
+        const boardEl = document.createElement('span');
+        boardEl.className = 'bb-blk-item-board';
+        boardEl.textContent = item.where.board;
+        metaRow.appendChild(boardEl);
         whereWrap.appendChild(metaRow);
       }
 

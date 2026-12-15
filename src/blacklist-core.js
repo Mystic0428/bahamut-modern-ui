@@ -96,19 +96,29 @@
     return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
   }
 
+  function threadUrl(raw) {
+    if (!raw) return '';
+    try {
+      const url = new URL(raw, 'https://forum.gamer.com.tw/');
+      if (url.origin !== 'https://forum.gamer.com.tw' || !/^\/(C|Co|switch)\.php$/i.test(url.pathname)) return '';
+      const bsn = url.searchParams.get('bsn');
+      const snA = url.searchParams.get('snA');
+      if (!/^\d+$/.test(bsn) || !/^\d+$/.test(snA)) return '';
+      return 'https://forum.gamer.com.tw/C.php?bsn=' + bsn + '&snA=' + snA;
+    } catch (_) {
+      return '';
+    }
+  }
+
   function sanitizeWhere(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const out = {};
-    const urlStr = cleanStr(raw.url, 320);
-    if (urlStr && /^https:\/\/forum\.gamer\.com\.tw\//i.test(urlStr)) {
-      out.url = urlStr;
-    }
+    const url = threadUrl(raw.url);
+    if (url) out.url = url;
     const title = cleanStr(raw.title, 100);
     if (title) out.title = title;
     const board = cleanStr(raw.board, 40);
     if (board) out.board = board;
-    const loc = cleanStr(raw.loc, 40);
-    if (loc) out.loc = loc;
     return Object.keys(out).length > 0 ? out : null;
   }
 
@@ -349,6 +359,8 @@
     normalizeSettings,
     normalizeUidKey,
     uidFromHref,
+    threadUrl,
+    sanitizeWhere,
     parseShopResponse,
     buildCacheEntry,
     isCacheValid,

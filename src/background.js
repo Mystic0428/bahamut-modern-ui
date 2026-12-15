@@ -72,7 +72,7 @@ const CONTENT_SCRIPTS = [
       'https://forum.gamer.com.tw/C.php*',
       'https://forum.gamer.com.tw/Co.php*'
     ],
-    js: ['src/blacklist-core.js', 'src/blacklist.js'],
+    js: ['src/blacklist-core.js', 'src/post-card-shared.js', 'src/blacklist.js'],
     runAt: 'document_end'
   },
   {
@@ -136,6 +136,19 @@ function syncFromStorage() {
 
 chrome.runtime.onInstalled.addListener(() => {
   syncFromStorage();
+  // Strip legacy floor/comment details without changing detection times or status.
+  mutateBlacklistCache(cache => {
+    let changed = false;
+    for (const entry of Object.values(cache)) {
+      if (!entry?.w) continue;
+      const source = BLK_CORE.sanitizeWhere(entry.w);
+      if (JSON.stringify(source) === JSON.stringify(entry.w)) continue;
+      if (source) entry.w = source;
+      else delete entry.w;
+      changed = true;
+    }
+    if (changed) return cache;
+  });
 });
 
 chrome.runtime.onStartup.addListener(() => {

@@ -712,11 +712,6 @@ body {
   color: var(--bb-text-muted);
 }
 
-.bb-blk-item-loc {
-  font-weight: 600;
-  color: var(--bb-text);
-}
-
 .bb-blk-item-link {
   color: var(--bb-text);
   text-decoration: none;

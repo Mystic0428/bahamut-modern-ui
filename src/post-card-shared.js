@@ -543,7 +543,22 @@
     return { forumC, sticker, bahaGifCss };
   }
 
+  // Imported preview posts lose their source document when attached to the host.
+  const previewThreads = new WeakMap();
+  function readThreadSource(doc, href) {
+    const { threadUrl } = globalThis.BahaBlacklistCore;
+    const url = threadUrl(href) || threadUrl(
+      doc.querySelector('a[href*="switch.php?"][href*="snA="]')?.getAttribute('href')
+    );
+    const raw = doc.querySelector('meta[property="og:title"]')?.content || doc.title || '';
+    const board = raw.match(/@([^@]+?)\s+哈啦板/)?.[1]?.trim() || '';
+    const title = raw.replace(/\s*@[^@]+?\s+哈啦板.*$/, '').trim();
+    return { url, title, board };
+  }
+
   globalThis.BetterBahaShared = {
+    previewThreads,
+    readThreadSource,
     SPECIAL_POST_CLASSES,
     resolveMyUserId,
     buildSmallAvatarUrl,

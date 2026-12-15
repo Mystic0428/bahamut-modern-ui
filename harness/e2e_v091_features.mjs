@@ -248,12 +248,12 @@ export async function run(ctx) {
     'UID links to Bahamut home page'
   );
   assert(
-    pageDialog.firstBoard === '場外休憩區' && pageDialog.firstLoc === '784419 樓',
-    'Board and floor location are displayed'
+    pageDialog.firstBoard === '場外休憩區' && !pageDialog.firstLoc,
+    'Only the board is displayed alongside the thread'
   );
   assert(
-    pageDialog.firstSourceHref?.includes('snA=5170434') && pageDialog.firstSourceHref?.includes('#post_110499699'),
-    'Source link points to exact detected post anchor'
+    pageDialog.firstSourceHref === 'https://forum.gamer.com.tw/C.php?bsn=60076&snA=5170434',
+    'Source link opens the thread without a page or anchor'
   );
   assert(
     pageDialog.secondUid === 'legacy_user' && pageDialog.secondLegacy.includes('舊版快取'),

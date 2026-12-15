@@ -634,7 +634,7 @@
         </div>
         <div class="bb-blk-list-body"></div>
         <div class="bb-blk-list-footer">
-          <span class="bb-blk-list-hint">點擊帳號可開啟小屋，點擊來源文章可跳回原樓層</span>
+          <span class="bb-blk-list-hint">點擊帳號可開啟小屋，點擊來源可開啟討論串</span>
           <button type="button" class="bb-blk-list-done">關閉</button>
         </div>
       </div>
@@ -659,8 +659,7 @@
               item.uid,
               item.nick,
               item.where?.title || '',
-              item.where?.board || '',
-              item.where?.loc || ''
+              item.where?.board || ''
             ]
               .join(' ')
               .toLowerCase();
@@ -732,18 +731,12 @@
         const whereWrap = document.createElement('div');
         whereWrap.className = 'bb-blk-list-where';
 
-        if (item.where && (item.where.title || item.where.url || item.where.loc)) {
+        if (item.where && (item.where.title || item.where.url)) {
           if (item.where.board) {
             const boardEl = document.createElement('span');
             boardEl.className = 'bb-blk-list-board';
             boardEl.textContent = item.where.board;
             whereWrap.appendChild(boardEl);
-          }
-          if (item.where.loc) {
-            const locEl = document.createElement('span');
-            locEl.className = 'bb-blk-list-loc';
-            locEl.textContent = item.where.loc;
-            whereWrap.appendChild(locEl);
           }
 
           const linkText = item.where.title || item.where.url;

@@ -214,13 +214,14 @@ await test('buildCacheEntry stores detection metadata (u, n, w) and preserves fi
   const first = core.buildCacheEntry('blocked', null, t1, meta1);
   assert.equal(first.u, 'TargetUser');
   assert.equal(first.n, '測試巴友');
-  assert.equal(first.w.loc, '784419 樓');
+  assert.equal(first.w.url, 'https://forum.gamer.com.tw/C.php?bsn=60076&snA=5170434');
+  assert.equal(first.w.loc, undefined);
 
   const rechecked = core.buildCacheEntry('blocked', first, t2, meta2);
   assert.equal(rechecked.f, t1);
   assert.equal(rechecked.t, t2);
   assert.equal(rechecked.n, '新暱稱');
-  assert.equal(rechecked.w.loc, '784419 樓');
+  assert.equal(rechecked.w.url, first.w.url);
 
   // Unsafe non-Bahamut URLs are stripped
   const unsafe = core.buildCacheEntry('blocked', null, t1, {
@@ -229,6 +230,13 @@ await test('buildCacheEntry stores detection metadata (u, n, w) and preserves fi
   });
   assert.equal(unsafe.w.url, undefined);
   assert.equal(unsafe.w.title, 'x');
+});
+
+await test('Thread sources discard page numbers and anchors and never use a floor sn as snA', () => {
+  const expected = 'https://forum.gamer.com.tw/C.php?bsn=36730&snA=7202';
+  assert.equal(core.threadUrl('/switch.php?bsn=36730&snA=7202&sn=41250'), expected);
+  assert.equal(core.threadUrl(expected + '&page=2#Commendcontent___bb_w1_3025974'), expected);
+  assert.equal(core.threadUrl('/Co.php?bsn=36730&sn=41250'), '');
 });
 
 await test('getBlockedList returns only blocked entries sorted by newest detectedAt first', () => {
@@ -246,7 +254,7 @@ await test('getBlockedList returns only blocked entries sorted by newest detecte
   });
   assert.equal(list.length, 2);
   assert.equal(list[0].uid, 'UserC');
-  assert.equal(list[0].where.loc, '5 樓');
+  assert.equal(list[0].where.loc, undefined);
   assert.equal(list[1].uid, 'UserA');
   assert.equal(list[1].where, null);
 });
