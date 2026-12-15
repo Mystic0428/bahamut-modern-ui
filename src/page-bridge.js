@@ -36,73 +36,63 @@
     (document.head || document.documentElement).appendChild(link);
   }
 
-  function loadScriptOnce(url, matchSubstr, isReadyFn) {
-    if (typeof isReadyFn === 'function' && isReadyFn()) {
-      return Promise.resolve(true);
-    }
-    return new Promise((resolve) => {
+  // Share only in-flight requests. A later preview can retry each missing dependency.
+  const pendingScripts = new Map();
+  const failedScripts = new WeakSet();
+
+  function loadScriptOnce(url, matchSubstr, isReady, { async = false, onReady } = {}) {
+    if (isReady()) return Promise.resolve(true);
+    if (pendingScripts.has(matchSubstr)) return pendingScripts.get(matchSubstr);
+
+    const existing = Array.from(document.scripts).find(
+      s => !failedScripts.has(s) && s.src.includes(matchSubstr)
+    );
+    const script = existing || document.createElement('script');
+    const request = new Promise(resolve => {
       let settled = false;
-      const done = (ok) => {
+      const finish = () => {
         if (settled) return;
         settled = true;
-        resolve(ok);
-      };
-      const timer = setTimeout(() => done(Boolean(isReadyFn?.())), 10000);
-      const finish = (ok) => {
         clearTimeout(timer);
-        done(ok);
-      };
-
-      const existing = Array.from(document.scripts).find(
-        (s) => typeof s.src === 'string' && s.src.includes(matchSubstr)
-      );
-      if (existing) {
-        if (isReadyFn?.()) {
-          finish(true);
-          return;
+        script.removeEventListener('load', loaded);
+        script.removeEventListener('error', finish);
+        const ready = isReady();
+        if (!ready) {
+          failedScripts.add(script);
+          if (!existing) script.remove();
         }
-        existing.addEventListener('load', () => finish(true), { once: true });
-        existing.addEventListener('error', () => finish(false), { once: true });
-        return;
+        resolve(ready);
+      };
+      const loaded = () => {
+        if (isReady() || !onReady) finish();
+        else onReady(finish);
+      };
+      const timer = setTimeout(finish, 10000);
+      script.addEventListener('load', loaded, { once: true });
+      script.addEventListener('error', finish, { once: true });
+      if (!existing) {
+        script.src = url;
+        script.async = async;
+        (document.head || document.documentElement).appendChild(script);
+      } else if (onReady) {
+        onReady(finish);
       }
-
-      const script = document.createElement('script');
-      script.src = url;
-      script.async = false;
-      script.addEventListener('load', () => finish(true), { once: true });
-      script.addEventListener('error', () => finish(false), { once: true });
-      (document.head || document.documentElement).appendChild(script);
-    });
+    }).finally(() => pendingScripts.delete(matchSubstr));
+    pendingScripts.set(matchSubstr, request);
+    return request;
   }
 
-  let coAssetsPromise = null;
-
   function ensureCoAssetsLoaded(coAssets) {
-    const hasC = Boolean(window.Forum?.C);
-    const hasSticker = Boolean(window.Bahamut?.Sticker);
-    if (hasC && hasSticker) {
-      return Promise.resolve();
-    }
-    if (coAssetsPromise) {
-      return coAssetsPromise;
-    }
-
     const forumCUrl = validateBahamutAssetUrl(coAssets?.forumC, FALLBACK_CO_ASSETS.forumC);
     const stickerUrl = validateBahamutAssetUrl(coAssets?.sticker, FALLBACK_CO_ASSETS.sticker);
     const bahaGifCssUrl = validateBahamutAssetUrl(coAssets?.bahaGifCss, FALLBACK_CO_ASSETS.bahaGifCss);
 
     loadStylesheetOnce(bahaGifCssUrl, 'baha_gif.css');
 
-    coAssetsPromise = Promise.all([
+    return Promise.all([
       loadScriptOnce(forumCUrl, '/js/forum_c.js', () => Boolean(window.Forum?.C)),
       loadScriptOnce(stickerUrl, '/js/plugins/sticker.js', () => Boolean(window.Bahamut?.Sticker))
-    ]).then(() => {
-      if (!window.Forum?.C && !window.Bahamut?.Sticker) {
-        coAssetsPromise = null;
-      }
-    });
-
-    return coAssetsPromise;
+    ]);
   }
 
   function getCommentSnC(item) {
@@ -497,91 +487,32 @@
   }
 
   const TWITTER_WIDGETS_SRC = 'https://platform.twitter.com/widgets.js';
-  const pendingTwitterTargets = new Set();
-  let twitterScriptHooked = false;
+  const pendingTwitterTargets = new WeakSet();
 
-  function loadTwitterTarget(twttr, target) {
-    if (!target || !target.isConnected || typeof twttr?.widgets?.load !== 'function') return;
-    try {
-      twttr.widgets.load(target);
-    } catch (_) {}
-  }
-
-  function flushPendingTwitterTargets() {
-    if (pendingTwitterTargets.size === 0) return;
-    const twttr = window.twttr;
-    if (typeof twttr?.widgets?.load === 'function') {
-      const targets = Array.from(pendingTwitterTargets);
-      pendingTwitterTargets.clear();
-      for (const target of targets) {
-        loadTwitterTarget(twttr, target);
-      }
-      return;
-    }
-    if (typeof twttr?.ready === 'function') {
-      twttr.ready((readyTwttr) => {
-        const targets = Array.from(pendingTwitterTargets);
-        pendingTwitterTargets.clear();
-        for (const target of targets) {
-          loadTwitterTarget(readyTwttr, target);
-        }
-      });
-    }
-  }
-
-  function ensureTwitterWidgetsLoaded() {
-    if (typeof window.twttr?.widgets?.load === 'function' || typeof window.twttr?.ready === 'function') {
-      flushPendingTwitterTargets();
-      return;
-    }
-    if (twitterScriptHooked) return;
-    twitterScriptHooked = true;
-
-    const existingScript = Array.from(document.scripts).find(
-      (s) => typeof s.src === 'string' && s.src.includes('platform.twitter.com/widgets.js')
+  async function hydrateTwitterEmbeds(roots) {
+    const targets = roots.filter(root =>
+      root?.isConnected && !pendingTwitterTargets.has(root) && root.querySelector('blockquote.twitter-tweet')
     );
-    if (existingScript) {
-      existingScript.addEventListener('load', () => {
-        flushPendingTwitterTargets();
-      }, { once: true });
-      setTimeout(flushPendingTwitterTargets, 0);
-      return;
+    if (!targets.length) return;
+    targets.forEach(root => pendingTwitterTargets.add(root));
+    try {
+      const ready = await loadScriptOnce(
+        TWITTER_WIDGETS_SRC,
+        'platform.twitter.com/widgets.js',
+        () => typeof window.twttr?.widgets?.load === 'function',
+        { async: true, onReady: done => window.twttr?.ready?.(done) }
+      );
+      if (!ready) return;
+      for (const root of targets) {
+        if (!root.isConnected || !root.querySelector('blockquote.twitter-tweet')) continue;
+        try { window.twttr.widgets.load(root); } catch (_) {}
+      }
+    } finally {
+      targets.forEach(root => pendingTwitterTargets.delete(root));
     }
-
-    const script = document.createElement('script');
-    script.src = TWITTER_WIDGETS_SRC;
-    script.charset = 'utf-8';
-    script.async = true;
-    script.addEventListener('load', () => {
-      flushPendingTwitterTargets();
-    }, { once: true });
-    script.addEventListener('error', () => {
-      twitterScriptHooked = false;
-    }, { once: true });
-    (document.head || document.documentElement).appendChild(script);
   }
 
-  function hydrateTwitterEmbeds(roots) {
-    if (!Array.isArray(roots) || roots.length === 0) return;
-    let hasUnrendered = false;
-
-    for (const root of roots) {
-      if (!root || !root.isConnected) continue;
-      const unrendered = root.querySelectorAll('blockquote.twitter-tweet:not([data-bb-twttr-hydrated])');
-      if (unrendered.length === 0) continue;
-
-      unrendered.forEach((bq) => {
-        bq.dataset.bbTwttrHydrated = '1';
-      });
-      pendingTwitterTargets.add(root);
-      hasUnrendered = true;
-    }
-
-    if (!hasUnrendered) return;
-    ensureTwitterWidgetsLoaded();
-  }
-
-  // 1. Hydrate dynamically auto-loaded posts (or posts inside notification preview dialog)
+  // Hydrate dynamically inserted posts in the page world.
   window.addEventListener('bb:hydrate-posts', (event) => {
     const postIds = event?.detail?.postIds;
     const containerSelector = event?.detail?.containerSelector;
