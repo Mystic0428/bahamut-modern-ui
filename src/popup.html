@@ -14,7 +14,7 @@
         <span class="bb-popup-dot" aria-hidden="true"></span>
         <span class="bb-popup-title">巴哈姆特現代介面重構</span>
       </div>
-      <span class="bb-popup-version" id="versionPill">v0.9.1</span>
+      <span class="bb-popup-version" id="versionPill"></span>
     </header>
 
     <!-- Card Canvas (matches .bb-x-card layout) -->
@@ -93,6 +93,16 @@
 
         <div class="bb-blk-warn" id="blkLoginWarning" hidden>
           目前尚未登入巴哈姆特，黑名單偵測不會執行，也不會發送請求。
+        </div>
+
+        <div class="bb-recovery" id="blkRecovery" hidden>
+          <div class="bb-row-title" id="blkRecoverySummary"></div>
+          <div class="bb-row-desc" id="blkRecoveryInfo" role="status"></div>
+          <div id="blkRecoveryActions">
+            <button type="button" class="bb-btn-secondary" id="blkReview">查看匯入方式</button>
+            <button type="button" class="bb-btn-secondary" id="blkImport" hidden>確認匯入</button>
+            <button type="button" class="bb-btn-secondary" id="blkCancel" hidden>取消</button>
+          </div>
         </div>
 
         <div class="bb-blk-sub" id="blkSubSettings" hidden>

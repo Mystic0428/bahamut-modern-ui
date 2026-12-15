@@ -166,8 +166,14 @@ async function getBlacklistCache(account) {
   return res[key] || {};
 }
 
+function queueCacheWrite(task) {
+  const write = blkCacheWriteChain.then(task);
+  blkCacheWriteChain = write.catch(() => {});
+  return write;
+}
+
 function mutateBlacklistCache(account, mutator) {
-  const write = blkCacheWriteChain.then(async () => {
+  return queueCacheWrite(async () => {
     const current = await getBlacklistCache(account);
     if (!await isCurrentAccount(account)) throw new Error('Account changed');
     const next = mutator(current);
@@ -175,8 +181,21 @@ function mutateBlacklistCache(account, mutator) {
       await chrome.storage.local.set({ [BLK_CORE.cacheKey(account.owner)]: next });
     }
   });
-  blkCacheWriteChain = write.catch(() => {});
-  return write;
+}
+
+function importSharedCache(account) {
+  return queueCacheWrite(async () => {
+    const { SHARED_CACHE_KEY, SHARED_IMPORT_KEY } = BLK_CORE;
+    const key = BLK_CORE.cacheKey(account.owner);
+    if (!key) return { ok: false };
+    const data = await chrome.storage.local.get([key, SHARED_CACHE_KEY, SHARED_IMPORT_KEY]);
+    if (data[SHARED_IMPORT_KEY]) return { ok: false };
+    const { next, added, earlier, total } = BLK_CORE.recoverSharedCache(data[key], data[SHARED_CACHE_KEY]);
+    if (!total || !await isCurrentAccount(account)) return { ok: false };
+    // Claim the backup once, without deleting it or replaying detection / auto-block.
+    await chrome.storage.local.set({ [key]: next, [SHARED_IMPORT_KEY]: true });
+    return { ok: true, added, earlier };
+  });
 }
 
 async function fetchShopPage(uid) {
@@ -309,6 +328,11 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === 'bb:blk-import-shared' && _sender.url === chrome.runtime.getURL('src/popup.html')) {
+    importSharedCache({ owner: msg.owner, revision: accountRevision })
+      .then(sendResponse).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
   if (msg?.type === 'bb:set-enabled') {
     const nextEnabled = Boolean(msg.enabled);
     chrome.storage.sync.set({ [ENABLED_KEY]: nextEnabled }, () => {

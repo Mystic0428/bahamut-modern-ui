@@ -259,6 +259,28 @@ await test('getBlockedList returns only blocked entries sorted by newest detecte
   assert.equal(list[1].where, null);
 });
 
+await test('Shared recovery only fills gaps and restores earlier blocked dates', () => {
+  const current = {
+    both: { s: 'blocked', t: 200, f: 100, n: 'new', w: { title: 'current' } },
+    cleared: { s: 'ok', t: 200 },
+    fresh: { s: 'blocked', t: 200 }
+  };
+  const old = {
+    Both: { s: 'blocked', t: 500, f: 10, n: 'old' },
+    cleared: { s: 'blocked', t: 500 },
+    fresh: { s: 'ok', t: 600 },
+    missing: { s: 'blocked', t: 1 }, normal: { s: 'ok', t: 2 },
+    invalid: { s: 'blocked' }, ['__proto__']: { s: 'ok', t: 1 }
+  };
+  const before = structuredClone({ current, old });
+  const { next, ...stats } = core.recoverSharedCache(current, old);
+  assert.deepEqual(stats, { total: 5, blocked: 3, added: 2, earlier: 1 });
+  assert.deepEqual(next, { ...current, both: { ...current.both, f: 10 },
+    missing: { s: 'blocked', t: 1, f: 1 }, normal: old.normal });
+  assert.deepEqual({ current, old }, before);
+  assert.deepEqual(core.recoverSharedCache(next, old).next, next);
+});
+
 if (process.exitCode) {
   console.error('\nUNIT TESTS FAILED');
   process.exit(1);

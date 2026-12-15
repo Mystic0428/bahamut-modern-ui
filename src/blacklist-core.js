@@ -2,7 +2,9 @@
   'use strict';
 
   const SETTINGS_KEY = 'bb_blacklist_settings';
-  // The original shared cache has no owner. Never assign it to a login.
+  // The original shared cache has no owner. Only import after explicit confirmation.
+  const SHARED_CACHE_KEY = 'bb_blacklist_cache';
+  const SHARED_IMPORT_KEY = 'bb_blacklist_cache_imported_v1';
   function cacheKey(owner) {
     const id = normalizeUidKey(owner);
     return /^[a-z0-9_]+$/.test(id) ? 'bb_blacklist_cache:' + id : null;
@@ -236,9 +238,9 @@
     const upsert = (rawKey, rawEntry) => {
       const key = normalizeUidKey(rawKey);
       const entry = sanitizeCacheEntry(rawEntry);
-      if (!key || !entry) return;
+      if (!cacheKey(key) || key === '__proto__' || !entry) return;
 
-      const current = merged[key];
+      const current = Object.hasOwn(merged, key) ? merged[key] : null;
       if (!current) {
         merged[key] = entry;
         return;
@@ -283,6 +285,25 @@
     }
 
     return merged;
+  }
+
+  // Preserve account-specific results even if a legacy timestamp is newer.
+  function recoverSharedCache(current, shared) {
+    const next = { ...current };
+    const legacy = mergeCacheEntries({}, shared);
+    let added = 0, earlier = 0, blocked = 0;
+    for (const [uid, entry] of Object.entries(legacy)) {
+      if (entry.s === 'blocked') blocked++;
+      if (!Object.hasOwn(next, uid)) {
+        next[uid] = entry;
+        added++;
+      } else if (entry.s === 'blocked' && next[uid]?.s === 'blocked' &&
+                 entry.f < (next[uid].f ?? next[uid].t)) {
+        next[uid] = { ...next[uid], f: entry.f };
+        earlier++;
+      }
+    }
+    return { next, added, earlier, blocked, total: Object.keys(legacy).length };
   }
 
   function getBlockedList(cacheObj) {
@@ -404,6 +425,7 @@
 
   const api = Object.freeze({
     SETTINGS_KEY,
+    SHARED_CACHE_KEY, SHARED_IMPORT_KEY, recoverSharedCache,
     cacheKey, pageOwner, browserOwner, watchPageCache,
     MIGRATED_KEY,
     LEGACY_KEYS,

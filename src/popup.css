@@ -390,6 +390,29 @@ body {
   box-shadow: 0 0 0 2px var(--bb-accent-soft);
 }
 
+.bb-recovery {
+  padding: 10px 14px;
+  border-top: 1px solid var(--bb-divider);
+  background: var(--bb-accent-soft);
+  overflow-wrap: anywhere;
+}
+
+.bb-recovery .bb-row-desc {
+  margin-top: 5px;
+  color: var(--bb-text-secondary);
+  line-height: 1.55;
+}
+
+#blkRecoveryActions {
+  margin-top: 8px;
+  text-align: right;
+}
+
+#blkImport {
+  background: var(--bb-accent);
+  color: var(--bb-surface);
+}
+
 .bb-blk-cache-bar {
   display: flex;
   align-items: center;
