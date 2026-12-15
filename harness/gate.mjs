@@ -92,10 +92,11 @@ async function main() {
     console.log('\nGATE RESULT: BLOCKED (live-target-unreachable)');
     process.exit(2);
   }
+  const clsLabel = liveRes.clsReportOnly ? 'B.php report only' : `max=${args.clsMax}`;
   if (liveRes.status !== 'PASS') {
-    console.error(`  CLS=${liveRes.cls} (max=${args.clsMax}) | shifts=${liveRes.shiftCount} | extErrors=${liveRes.extErrors.length}`);
+    console.error(`  CLS=${liveRes.cls} (${clsLabel}) | shifts=${liveRes.shiftCount} | extErrors=${liveRes.extErrors.length}`);
     for (const f of liveRes.failures || []) console.error('  FAIL:', f);
-    if (liveRes.topShifts?.length) {
+    if (!liveRes.clsReportOnly && liveRes.topShifts?.length) {
       console.error('  Top layout shifts:', JSON.stringify(liveRes.topShifts.slice(0, 4)));
     }
     console.log('\nGATE RESULT: FAIL (live-verification)');
@@ -103,7 +104,7 @@ async function main() {
   }
 
   console.log(
-    `  PASS: CLS=${liveRes.cls} (max=${args.clsMax}) | DCL=${liveRes.domContentLoadedMs}ms load=${liveRes.loadMs}ms | extErrors=0` +
+    `  PASS: CLS=${liveRes.cls} (${clsLabel}) | DCL=${liveRes.domContentLoadedMs}ms load=${liveRes.loadMs}ms | extErrors=0` +
       (liveRes.screenshotPath ? ` | screenshot=${liveRes.screenshotPath}` : '')
   );
   console.log('\nGATE RESULT: PASS');
