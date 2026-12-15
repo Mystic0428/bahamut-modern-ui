@@ -20,6 +20,16 @@ const CONTENT_SCRIPTS = [
     runAt: 'document_start'
   },
   {
+    id: 'bb-notice-preview-css',
+    matches: [
+      'https://forum.gamer.com.tw/B.php*',
+      'https://forum.gamer.com.tw/C.php*',
+      'https://forum.gamer.com.tw/Co.php*'
+    ],
+    css: ['src/notice-preview.css'],
+    runAt: 'document_start'
+  },
+  {
     id: 'bb-content-css',
     matches: [
       'https://forum.gamer.com.tw/C.php*',
@@ -38,12 +48,22 @@ const CONTENT_SCRIPTS = [
     runAt: 'document_start'
   },
   {
+    id: 'bb-notice-preview-js',
+    matches: [
+      'https://forum.gamer.com.tw/B.php*',
+      'https://forum.gamer.com.tw/C.php*',
+      'https://forum.gamer.com.tw/Co.php*'
+    ],
+    js: ['src/post-card-shared.js', 'src/notice-preview.js'],
+    runAt: 'document_end'
+  },
+  {
     id: 'bb-content-js',
     matches: [
       'https://forum.gamer.com.tw/C.php*',
       'https://forum.gamer.com.tw/Co.php*'
     ],
-    js: ['src/content.js'],
+    js: ['src/post-card-shared.js', 'src/content.js'],
     runAt: 'document_end'
   },
   {
@@ -58,6 +78,7 @@ const CONTENT_SCRIPTS = [
   {
     id: 'bb-page-bridge-js',
     matches: [
+      'https://forum.gamer.com.tw/B.php*',
       'https://forum.gamer.com.tw/C.php*',
       'https://forum.gamer.com.tw/Co.php*'
     ],

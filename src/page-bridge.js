@@ -1,6 +1,110 @@
 (() => {
   'use strict';
 
+  if (window.__bbPageBridgeInit) return;
+  window.__bbPageBridgeInit = true;
+
+  const isPostPage = /^\/(?:C|Co)\.php$/i.test(location.pathname);
+
+  const FALLBACK_CO_ASSETS = {
+    forumC: 'https://i2.bahamut.com.tw/js/forum_c.js',
+    sticker: 'https://i2.bahamut.com.tw/js/plugins/sticker.js',
+    bahaGifCss: 'https://i2.bahamut.com.tw/css/plugins/baha_gif.css'
+  };
+
+  function validateBahamutAssetUrl(url, fallback) {
+    if (typeof url === 'string' && url.trim()) {
+      try {
+        const parsed = new URL(url.trim(), location.href);
+        if (parsed.origin === 'https://i2.bahamut.com.tw') {
+          return parsed.toString();
+        }
+      } catch (_) {}
+    }
+    return fallback;
+  }
+
+  function loadStylesheetOnce(url, matchSubstr) {
+    if (!url) return;
+    const existing = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).some(
+      (l) => typeof l.href === 'string' && l.href.includes(matchSubstr)
+    );
+    if (existing) return;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = url;
+    (document.head || document.documentElement).appendChild(link);
+  }
+
+  function loadScriptOnce(url, matchSubstr, isReadyFn) {
+    if (typeof isReadyFn === 'function' && isReadyFn()) {
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        resolve(ok);
+      };
+      const timer = setTimeout(() => done(Boolean(isReadyFn?.())), 10000);
+      const finish = (ok) => {
+        clearTimeout(timer);
+        done(ok);
+      };
+
+      const existing = Array.from(document.scripts).find(
+        (s) => typeof s.src === 'string' && s.src.includes(matchSubstr)
+      );
+      if (existing) {
+        if (isReadyFn?.()) {
+          finish(true);
+          return;
+        }
+        existing.addEventListener('load', () => finish(true), { once: true });
+        existing.addEventListener('error', () => finish(false), { once: true });
+        return;
+      }
+
+      const script = document.createElement('script');
+      script.src = url;
+      script.async = false;
+      script.addEventListener('load', () => finish(true), { once: true });
+      script.addEventListener('error', () => finish(false), { once: true });
+      (document.head || document.documentElement).appendChild(script);
+    });
+  }
+
+  let coAssetsPromise = null;
+
+  function ensureCoAssetsLoaded(coAssets) {
+    const hasC = Boolean(window.Forum?.C);
+    const hasSticker = Boolean(window.Bahamut?.Sticker);
+    if (hasC && hasSticker) {
+      return Promise.resolve();
+    }
+    if (coAssetsPromise) {
+      return coAssetsPromise;
+    }
+
+    const forumCUrl = validateBahamutAssetUrl(coAssets?.forumC, FALLBACK_CO_ASSETS.forumC);
+    const stickerUrl = validateBahamutAssetUrl(coAssets?.sticker, FALLBACK_CO_ASSETS.sticker);
+    const bahaGifCssUrl = validateBahamutAssetUrl(coAssets?.bahaGifCss, FALLBACK_CO_ASSETS.bahaGifCss);
+
+    loadStylesheetOnce(bahaGifCssUrl, 'baha_gif.css');
+
+    coAssetsPromise = Promise.all([
+      loadScriptOnce(forumCUrl, '/js/forum_c.js', () => Boolean(window.Forum?.C)),
+      loadScriptOnce(stickerUrl, '/js/plugins/sticker.js', () => Boolean(window.Bahamut?.Sticker))
+    ]).then(() => {
+      if (!window.Forum?.C && !window.Bahamut?.Sticker) {
+        coAssetsPromise = null;
+      }
+    });
+
+    return coAssetsPromise;
+  }
+
   function getCommentSnC(item) {
     if (!item) return null;
     const directMatch = item.id?.match(/^Commendcontent_(\d+)$/);
@@ -158,7 +262,11 @@
         C.commentFormatter(comments);
       }
     } catch (_) {}
-    try { C.bindReplyMenuTippy?.(listEl); } catch (_) {}
+    try {
+      if (document.getElementById('replyMenu')) {
+        C.bindReplyMenuTippy?.(listEl);
+      }
+    } catch (_) {}
     try { C.bindCommentGpBpListTippy?.(listEl); } catch (_) {}
     try { C.bindCommentDateTippy?.(listEl); } catch (_) {}
     try { window.GamerCard?.bind?.('.bb-notice-dialog-body'); } catch (_) {}
@@ -349,7 +457,7 @@
           });
           truth.setEditor(targetTextarea);
           truth.showDialog();
-        } else if (typeof C.insertImage === 'function') {
+        } else if (typeof C?.insertImage === 'function') {
           C.insertImage(insertImgBtn);
         }
       });
@@ -477,107 +585,125 @@
   window.addEventListener('bb:hydrate-posts', (event) => {
     const postIds = event?.detail?.postIds;
     const containerSelector = event?.detail?.containerSelector;
+    const coAssets = event?.detail?.coAssets || null;
 
-    const postEls = [];
-    let container = null;
-    if (containerSelector) {
-      container = document.querySelector(containerSelector);
-      if (container) {
-        postEls.push(...container.querySelectorAll('section.c-section[id^="post_"]'));
+    const resolveTargets = () => {
+      const postEls = [];
+      let container = null;
+      if (containerSelector) {
+        container = document.querySelector(containerSelector);
+        if (container) {
+          postEls.push(...container.querySelectorAll('section.c-section[id^="post_"]'));
+        }
+      } else if (Array.isArray(postIds) && postIds.length > 0) {
+        for (const id of postIds) {
+          const el = document.getElementById(id);
+          if (el) postEls.push(el);
+        }
       }
-    } else if (Array.isArray(postIds) && postIds.length > 0) {
-      for (const id of postIds) {
-        const el = document.getElementById(id);
-        if (el) postEls.push(el);
+      return { container, postEls };
+    };
+
+    const initial = resolveTargets();
+    if (initial.postEls.length === 0) return;
+
+    const isNoticeDialog = Boolean(initial.container && initial.container.classList.contains('bb-notice-dialog-body'));
+    hydrateTwitterEmbeds(isNoticeDialog ? [initial.container] : initial.postEls);
+
+    const runHydration = () => {
+      const { container, postEls } = resolveTargets();
+      if (postEls.length === 0) return;
+      if (isNoticeDialog && (!container || !container.isConnected)) return;
+
+      const C = window.Forum?.C;
+      const Common = window.Forum?.Common;
+
+      if (isNoticeDialog) {
+        ensureDialogStickerDelegate(container);
+        const pswpScope = containerSelector || '.bb-notice-dialog-body';
+        if (typeof Common?.initPhotoSwipe === 'function') {
+          try { Common.initPhotoSwipe(`${pswpScope} .c-article__content`); } catch (_) {}
+          try { Common.initPhotoSwipe(`${pswpScope} .c-reply`); } catch (_) {}
+        }
+        try { window.GamerCard?.bind?.(pswpScope); } catch (_) {}
       }
-    }
 
-    if (postEls.length === 0) return;
+      for (const postEl of postEls) {
+        if (C) {
+          try {
+            const comments = postEl.querySelectorAll('.comment_content:not([data-formatted="yes"])');
+            if (comments.length > 0 && typeof C.commentFormatter === 'function') {
+              C.commentFormatter(comments);
+            }
+          } catch (_) {}
 
-    const isNoticeDialog = Boolean(container && container.classList.contains('bb-notice-dialog-body'));
-    hydrateTwitterEmbeds(isNoticeDialog ? [container] : postEls);
+          try {
+            // Ensure Bahamut's .reply-input warning tippy exists BEFORE initCommentInput runs,
+            // otherwise q(this, 85) throws on missing _tippy and blocks native R(this) auto-resize.
+            if (typeof window.tippy === 'function') {
+              const dialogBackdrop = isNoticeDialog
+                ? container.closest('.bb-notice-dialog-backdrop') || document.body
+                : null;
+              postEl.querySelectorAll('.reply-input').forEach((el) => {
+                if (!el._tippy) {
+                  window.tippy(el, {
+                    trigger: 'manual',
+                    arrow: true,
+                    hideOnClick: 'toggle',
+                    ...(dialogBackdrop ? { appendTo: () => dialogBackdrop } : {})
+                  });
+                }
+              });
+            }
+          } catch (_) {}
 
-    const C = window.Forum?.C;
-    const Common = window.Forum?.Common;
-    if (!C && !Common) return;
-    if (isNoticeDialog) {
-      ensureDialogStickerDelegate(container);
-      const pswpScope = containerSelector || '.bb-notice-dialog-body';
-      if (typeof Common?.initPhotoSwipe === 'function') {
-        try { Common.initPhotoSwipe(`${pswpScope} .c-article__content`); } catch (_) {}
-        try { Common.initPhotoSwipe(`${pswpScope} .c-reply`); } catch (_) {}
-      }
-    }
+          try {
+            const inputs = postEl.querySelectorAll('.reply-input > .content-edit');
+            if (inputs.length > 0 && typeof C.initCommentInput === 'function') {
+              C.initCommentInput(inputs);
+            }
+          } catch (_) {}
 
-    for (const postEl of postEls) {
-      if (C) {
-        try {
-          const comments = postEl.querySelectorAll('.comment_content:not([data-formatted="yes"])');
-          if (comments.length > 0 && typeof C.commentFormatter === 'function') {
-            C.commentFormatter(comments);
-          }
-        } catch (_) {}
-
-        try {
-          // Ensure Bahamut's .reply-input warning tippy exists BEFORE initCommentInput runs,
-          // otherwise q(this, 85) throws on missing _tippy and blocks native R(this) auto-resize.
-          if (typeof window.tippy === 'function') {
-            const dialogBackdrop = isNoticeDialog
-              ? container.closest('.bb-notice-dialog-backdrop') || document.body
-              : null;
-            postEl.querySelectorAll('.reply-input').forEach((el) => {
-              if (!el._tippy) {
-                window.tippy(el, {
-                  trigger: 'manual',
-                  arrow: true,
-                  hideOnClick: 'toggle',
-                  ...(dialogBackdrop ? { appendTo: () => dialogBackdrop } : {})
-                });
-              }
-            });
-          }
-        } catch (_) {}
-
-        try {
-          const inputs = postEl.querySelectorAll('.reply-input > .content-edit');
-          if (inputs.length > 0 && typeof C.initCommentInput === 'function') {
-            C.initCommentInput(inputs);
-          }
-        } catch (_) {}
-
-        try {
-          if (typeof C.bindReplyMenuTippy === 'function') {
-            C.bindReplyMenuTippy(postEl);
-          }
-        } catch (_) {}
+          try {
+            if (typeof C.bindReplyMenuTippy === 'function' && document.getElementById('replyMenu')) {
+              C.bindReplyMenuTippy(postEl);
+            }
+          } catch (_) {}
+        }
 
         if (isNoticeDialog) {
           try {
             bindDialogCommentControls(container, postEl, C);
           } catch (_) {}
-        } else {
+        } else if (C) {
           try {
             bindCommentSortControl(postEl, { syncMoreReply: true });
           } catch (_) {}
         }
+
+        if (!isNoticeDialog && !postEl.dataset.bbPswpBound && typeof Common?.initPhotoSwipe === 'function' && postEl.id) {
+          postEl.dataset.bbPswpBound = '1';
+          const escapedId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(postEl.id) : postEl.id;
+          try { Common.initPhotoSwipe(`#${escapedId} .c-article__content`); } catch (_) {}
+          try { Common.initPhotoSwipe(`#${escapedId} .c-reply`); } catch (_) {}
+        }
       }
 
-      if (!isNoticeDialog && !postEl.dataset.bbPswpBound && typeof Common?.initPhotoSwipe === 'function' && postEl.id) {
-        postEl.dataset.bbPswpBound = '1';
-        const escapedId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(postEl.id) : postEl.id;
-        try { Common.initPhotoSwipe(`#${escapedId} .c-article__content`); } catch (_) {}
-        try { Common.initPhotoSwipe(`#${escapedId} .c-reply`); } catch (_) {}
+      // Idempotent global tippy & honor binders (they filter by :not([aria-expanded]) / honors-done)
+      if (C) {
+        try { C.showHonor?.(); } catch (_) {}
+        try { if (document.getElementById('optionMenu')) C.bindOptionMenuTippy?.(); } catch (_) {}
+        try { if (document.getElementById('postInfo')) C.bindPostInfoTippy?.(); } catch (_) {}
+        try { C.bindGpBpListTippy?.(); } catch (_) {}
+        try { C.bindCommentGpBpListTippy?.(); } catch (_) {}
+        try { C.bindCommentDateTippy?.(); } catch (_) {}
       }
-    }
+    };
 
-    // Idempotent global tippy & honor binders (they filter by :not([aria-expanded]) / honors-done)
-    if (C) {
-      try { C.showHonor?.(); } catch (_) {}
-      try { C.bindOptionMenuTippy?.(); } catch (_) {}
-      try { C.bindPostInfoTippy?.(); } catch (_) {}
-      try { C.bindGpBpListTippy?.(); } catch (_) {}
-      try { C.bindCommentGpBpListTippy?.(); } catch (_) {}
-      try { C.bindCommentDateTippy?.(); } catch (_) {}
+    if (isNoticeDialog && (!window.Forum?.C || !window.Bahamut?.Sticker)) {
+      ensureCoAssetsLoaded(coAssets).then(runHydration);
+    } else {
+      runHydration();
     }
   });
 
@@ -593,9 +719,11 @@
     }
   }
 
-  window.addEventListener('bb:refresh-form-tokens', (event) => {
-    applyFormTokens(event?.detail);
-  });
+  if (isPostPage) {
+    window.addEventListener('bb:refresh-form-tokens', (event) => {
+      applyFormTokens(event?.detail);
+    });
+  }
 
   // 3. Intercept document.frm.submit() so posting does NOT force a full page reload
   function extractRedirectToCPage(html, finalUrl) {
@@ -813,16 +941,19 @@
   }
 
   function initPageBridge() {
+    if (!isPostPage) return;
     installNoReloadPost();
     bindMainPageCommentSorts();
   }
 
-  window.addEventListener('bb:bind-comment-sort', bindMainPageCommentSorts);
+  if (isPostPage) {
+    window.addEventListener('bb:bind-comment-sort', bindMainPageCommentSorts);
+    window.addEventListener('bb:blk-block-back', (event) => {
+      handleBlacklistBlockBack(event?.detail);
+    });
+  }
   window.addEventListener('bb:open-photoswipe', (event) => {
     openNativePhotoSwipe(event?.detail?.src);
-  });
-  window.addEventListener('bb:blk-block-back', (event) => {
-    handleBlacklistBlockBack(event?.detail);
   });
   function broadcastTopBarSyncLight0() {
     // Always use a fresh one-shot MessageChannel + top_bar.html iframe:
@@ -883,10 +1014,12 @@
     } catch (_) {}
   });
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initPageBridge, { once: true });
-  } else {
-    initPageBridge();
+  if (isPostPage) {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initPageBridge, { once: true });
+    } else {
+      initPageBridge();
+    }
+    window.addEventListener('load', bindMainPageCommentSorts, { once: true });
   }
-  window.addEventListener('load', bindMainPageCommentSorts, { once: true });
 })();
