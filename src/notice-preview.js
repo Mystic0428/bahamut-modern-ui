@@ -10,7 +10,7 @@
   const NOTICE_PREVIEW_KEY = 'bb_notice_preview';
   const INTERACTIVE_POPOVER_SELECTOR = '.baha_gif, .add-gif_box, .dropdown-menu, .tippy-option-menu';
   const INTERACTIVE_EVENT_TARGET_SELECTOR =
-    '.bb-notice-dialog-card, .bb-wall-edge-btn, .bb-wall-left-peek-cover, [data-tippy-root], .tippy-box, .baha_gif, .add-gif_box';
+    '.bb-notice-dialog-card, .bb-wall-edge-btn, .bb-wall-left-peek-cover, .bb-wall-reply-right-tab, [data-tippy-root], .tippy-box, .baha_gif, .add-gif_box';
 
   function extractReplyThreadTitle(msgText) {
     const clean = String(msgText || '').replace(/\s+/g, ' ').trim();
@@ -2548,22 +2548,6 @@
             void openReplyPane(item, { standalone: false });
           });
           bodyEl.appendChild(entryBox);
-
-          const rightTriggerBtn = document.createElement('button');
-          rightTriggerBtn.type = 'button';
-          rightTriggerBtn.className = 'bb-wall-reply-right-trigger';
-          rightTriggerBtn.title = '展開最新回應樓層預覽';
-          rightTriggerBtn.setAttribute('aria-label', '展開最新回應樓層預覽');
-          rightTriggerBtn.innerHTML = `
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="9 18 15 12 9 6"></polyline>
-            </svg>
-          `;
-          rightTriggerBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            void openReplyPane(item, { standalone: false });
-          });
-          bodyEl.appendChild(rightTriggerBtn);
         }
 
         closeBtn.addEventListener('click', (e) => {
@@ -2576,6 +2560,25 @@
         });
 
         slotEl.appendChild(cardEl);
+
+        if (isForumReply) {
+          const rightTabBtn = document.createElement('button');
+          rightTabBtn.type = 'button';
+          rightTabBtn.className = 'bb-wall-reply-right-tab';
+          rightTabBtn.title = '展開最新回應樓層預覽';
+          rightTabBtn.setAttribute('aria-label', '展開最新回應樓層預覽');
+          rightTabBtn.innerHTML = `
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          `;
+          rightTabBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            void openReplyPane(item, { standalone: false });
+          });
+          slotEl.appendChild(rightTabBtn);
+        }
+
         frag.appendChild(slotEl);
 
         slots.push({

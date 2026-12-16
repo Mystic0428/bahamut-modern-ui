@@ -2200,64 +2200,90 @@ html[data-theme="dark"] .bb-reply-floor-card .bb-notice-dialog-title {
 
 /* ForumReply Launcher Card Inside Primary Notification Wall */
 .bb-wall-reply-entry-body {
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 36px 76px;
+  padding: 36px 32px;
   background: linear-gradient(180deg, rgba(17, 126, 150, 0.04) 0%, rgba(17, 126, 150, 0.01) 100%);
 }
 
-/* Right-Edge Quick-Open Chevron Handle (>) on ForumReply Entry Card */
-.bb-wall-reply-right-trigger {
+/* Compact Outer Right-Edge Tab (>) Attached Outside Active ForumReply Card */
+.bb-wall-reply-right-tab {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 56px;
-  display: flex;
+  top: 50%;
+  left: 100%;
+  transform: translateY(-50%);
+  z-index: 8;
+  width: 28px;
+  height: 84px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: none;
-  border-left: 1px solid rgba(17, 126, 150, 0.14);
   padding: 0;
-  background: rgba(17, 126, 150, 0.05);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-left: none;
+  border-radius: 0 12px 12px 0;
+  background: #ffffff;
   color: #117e96;
   cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  box-shadow: 6px 4px 18px rgba(0, 0, 0, 0.2);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    visibility 0.2s ease,
+    width 0.16s ease,
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
 }
 
-.bb-wall-reply-right-trigger:hover {
-  background: rgba(17, 126, 150, 0.15);
-  border-left-color: rgba(17, 126, 150, 0.34);
+.bb-notice-wall-slot.bb-wall-slot--active > .bb-wall-reply-right-tab {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.bb-notice-wall-backdrop.bb-wall-reply-open .bb-wall-reply-right-tab {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.bb-wall-reply-right-tab:hover {
+  width: 34px;
+  background: #eaf6f9;
+  border-color: rgba(17, 126, 150, 0.36);
   color: #0b5e70;
 }
 
-html[data-theme="dark"] .bb-wall-reply-right-trigger {
-  border-left-color: rgba(50, 184, 198, 0.16);
-  background: rgba(50, 184, 198, 0.07);
+html[data-theme="dark"] .bb-wall-reply-right-tab {
+  background: #232327;
+  border-color: #36363a;
   color: #5cd4e2;
+  box-shadow: 6px 6px 20px rgba(0, 0, 0, 0.52);
 }
 
-html[data-theme="dark"] .bb-wall-reply-right-trigger:hover {
-  background: rgba(50, 184, 198, 0.19);
-  border-left-color: rgba(50, 184, 198, 0.42);
+html[data-theme="dark"] .bb-wall-reply-right-tab:hover {
+  background: #1a3342;
+  border-color: rgba(50, 184, 198, 0.45);
   color: #a5f3fc;
 }
 
-.bb-wall-reply-right-trigger svg {
-  width: 26px;
-  height: 26px;
+.bb-wall-reply-right-tab svg {
+  width: 18px;
+  height: 18px;
   display: block;
   transition: transform 0.16s ease;
 }
 
-.bb-wall-reply-right-trigger:hover svg {
-  transform: translateX(3px);
+.bb-wall-reply-right-tab:hover svg {
+  transform: translateX(2px);
 }
 
-.bb-wall-reply-right-trigger:active svg {
-  transform: translateX(1px) scale(0.95);
+.bb-wall-reply-right-tab:active svg {
+  transform: translateX(0) scale(0.94);
 }
 
 html[data-theme="dark"] .bb-wall-reply-entry-body {
