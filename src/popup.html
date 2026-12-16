@@ -19,7 +19,7 @@
 
     <!-- Card Canvas (matches .bb-x-card layout) -->
     <main class="bb-popup-main">
-      <!-- Master Switch Card -->
+      <!-- Master Switch Card (Pinned across all tabs) -->
       <section class="bb-card">
         <label class="bb-row" for="masterToggle">
           <div class="bb-row-text">
@@ -38,147 +38,237 @@
         </div>
       </section>
 
-      <!-- Feature Settings Card -->
-      <section class="bb-card" id="subSettingsSection">
-        <div class="bb-card-head">功能設定</div>
+      <!-- Accessible Tab Bar -->
+      <div class="bb-tabs" role="tablist" aria-label="功能分類">
+        <button
+          type="button"
+          class="bb-tab"
+          role="tab"
+          id="tabBtnGeneral"
+          aria-selected="true"
+          aria-controls="tabPanelGeneral"
+          data-tab="general"
+          tabindex="0"
+        >一般設定</button>
+        <button
+          type="button"
+          class="bb-tab"
+          role="tab"
+          id="tabBtnBlacklist"
+          aria-selected="false"
+          aria-controls="tabPanelBlacklist"
+          data-tab="blacklist"
+          tabindex="-1"
+        >黑名單偵測</button>
+        <button
+          type="button"
+          class="bb-tab"
+          role="tab"
+          id="tabBtnUploader"
+          aria-selected="false"
+          aria-controls="tabPanelUploader"
+          data-tab="uploader"
+          tabindex="-1"
+        >圖片上傳</button>
+      </div>
 
-        <label class="bb-row" for="autoPagerToggle">
-          <div class="bb-row-text">
-            <div class="bb-row-title">自動載入換頁</div>
-            <div class="bb-row-desc">上下滑動自動載入前後頁；關閉則顯示原版頁數按鈕</div>
-          </div>
-          <span class="bb-switch">
-            <input type="checkbox" id="autoPagerToggle" checked />
-            <span class="bb-switch-track"></span>
-          </span>
-        </label>
+      <!-- Tab Panel 1: General Settings -->
+      <div
+        class="bb-tab-panel"
+        role="tabpanel"
+        id="tabPanelGeneral"
+        aria-labelledby="tabBtnGeneral"
+        data-panel="general"
+      >
+        <section class="bb-card" id="subSettingsSection">
+          <div class="bb-card-head">功能設定</div>
 
-        <label class="bb-row" for="noticePreviewToggle">
-          <div class="bb-row-text">
-            <div class="bb-row-title">通知快速預覽</div>
-            <div class="bb-row-desc">點擊單樓通知以分欄彈窗預覽；關閉則另開新分頁</div>
-          </div>
-          <span class="bb-switch">
-            <input type="checkbox" id="noticePreviewToggle" checked />
-            <span class="bb-switch-track"></span>
-          </span>
-        </label>
-
-        <label class="bb-row" for="myPostsLastFloorToggle">
-          <div class="bb-row-text">
-            <div class="bb-row-title">看我的文跳至最後一樓</div>
-            <div class="bb-row-desc">點擊「看我的文」直接跳到最後一頁最後一樓；關閉則停在第一頁</div>
-          </div>
-          <span class="bb-switch">
-            <input type="checkbox" id="myPostsLastFloorToggle" checked />
-            <span class="bb-switch-track"></span>
-          </span>
-        </label>
-      </section>
-
-      <!-- Blacklist Detector Card -->
-      <section class="bb-card" id="blacklistSection">
-        <div class="bb-card-head">黑名單偵測</div>
-
-        <label class="bb-row" for="blkEnabledToggle">
-          <div class="bb-row-text">
-            <div class="bb-row-title">偵測誰黑名單我</div>
-            <div class="bb-row-desc">自動檢查文章樓主與留言者是否將你加入黑名單</div>
-          </div>
-          <span class="bb-switch">
-            <input type="checkbox" id="blkEnabledToggle" />
-            <span class="bb-switch-track"></span>
-          </span>
-        </label>
-
-        <div class="bb-blk-warn" id="blkLoginWarning" hidden>
-          目前尚未登入巴哈姆特，黑名單偵測不會執行，也不會發送請求。
-        </div>
-
-        <div class="bb-recovery" id="blkRecovery" hidden>
-          <div class="bb-row-title" id="blkRecoverySummary"></div>
-          <div class="bb-row-desc" id="blkRecoveryInfo" role="status"></div>
-          <div id="blkRecoveryActions">
-            <button type="button" class="bb-btn-secondary" id="blkReview">查看匯入方式</button>
-            <button type="button" class="bb-btn-secondary" id="blkImport" hidden>確認匯入</button>
-            <button type="button" class="bb-btn-secondary" id="blkCancel" hidden>取消</button>
-          </div>
-        </div>
-
-        <div class="bb-blk-sub" id="blkSubSettings" hidden>
-          <label class="bb-row bb-row-compact" for="blkHideToggle">
+          <label class="bb-row" for="autoPagerToggle">
             <div class="bb-row-text">
-              <div class="bb-row-title">隱藏對方的文章與留言</div>
-              <div class="bb-row-desc">關閉時即時還原顯示並保留黑單標籤</div>
+              <div class="bb-row-title">自動載入換頁</div>
+              <div class="bb-row-desc">上下滑動自動載入前後頁；關閉則顯示原版頁數按鈕</div>
             </div>
             <span class="bb-switch">
-              <input type="checkbox" id="blkHideToggle" checked />
+              <input type="checkbox" id="autoPagerToggle" checked />
               <span class="bb-switch-track"></span>
             </span>
           </label>
 
-          <label class="bb-row bb-row-compact" for="blkAutoBlockToggle">
+          <label class="bb-row" for="noticePreviewToggle">
             <div class="bb-row-text">
-              <div class="bb-row-title">自動反向黑單</div>
-              <div class="bb-row-desc">偵測到對方黑單你時自動將其加入黑名單</div>
+              <div class="bb-row-title">通知快速預覽</div>
+              <div class="bb-row-desc">點擊單樓通知以分欄彈窗預覽；關閉則另開新分頁</div>
             </div>
             <span class="bb-switch">
-              <input type="checkbox" id="blkAutoBlockToggle" checked />
+              <input type="checkbox" id="noticePreviewToggle" checked />
               <span class="bb-switch-track"></span>
             </span>
           </label>
 
-          <div class="bb-row bb-row-select">
-            <label class="bb-row-text" for="blkCacheHoursSelect">
-              <div class="bb-row-title">快取時間</div>
+          <label class="bb-row" for="myPostsLastFloorToggle">
+            <div class="bb-row-text">
+              <div class="bb-row-title">看我的文跳至最後一樓</div>
+              <div class="bb-row-desc">點擊「看我的文」直接跳到最後一頁最後一樓；關閉則停在第一頁</div>
+            </div>
+            <span class="bb-switch">
+              <input type="checkbox" id="myPostsLastFloorToggle" checked />
+              <span class="bb-switch-track"></span>
+            </span>
+          </label>
+        </section>
+
+        <!-- Beta Disclaimer Card -->
+        <div class="bb-notice-card">
+          <div class="bb-notice-title">測試開發階段提醒</div>
+          <p class="bb-notice-body">
+            若須進行<strong>板務管理等重要決策操作</strong>，建議先關閉上方「啟用現代化介面」並重新整理，暫時切換回巴哈姆特原版介面。
+          </p>
+        </div>
+      </div>
+
+      <!-- Tab Panel 2: Blacklist Detector -->
+      <div
+        class="bb-tab-panel"
+        role="tabpanel"
+        id="tabPanelBlacklist"
+        aria-labelledby="tabBtnBlacklist"
+        data-panel="blacklist"
+        hidden
+      >
+        <section class="bb-card" id="blacklistSection">
+          <div class="bb-card-head">黑名單偵測</div>
+
+          <label class="bb-row" for="blkEnabledToggle">
+            <div class="bb-row-text">
+              <div class="bb-row-title">偵測誰黑名單我</div>
+              <div class="bb-row-desc">自動檢查文章樓主與留言者是否將你加入黑名單</div>
+            </div>
+            <span class="bb-switch">
+              <input type="checkbox" id="blkEnabledToggle" />
+              <span class="bb-switch-track"></span>
+            </span>
+          </label>
+
+          <div class="bb-blk-warn" id="blkLoginWarning" hidden>
+            目前尚未登入巴哈姆特，黑名單偵測不會執行，也不會發送請求。
+          </div>
+
+          <div class="bb-recovery" id="blkRecovery" hidden>
+            <div class="bb-row-title" id="blkRecoverySummary"></div>
+            <div class="bb-row-desc" id="blkRecoveryInfo" role="status"></div>
+            <div id="blkRecoveryActions">
+              <button type="button" class="bb-btn-secondary" id="blkReview">查看匯入方式</button>
+              <button type="button" class="bb-btn-secondary" id="blkImport" hidden>確認匯入</button>
+              <button type="button" class="bb-btn-secondary" id="blkCancel" hidden>取消</button>
+            </div>
+          </div>
+
+          <div class="bb-blk-sub" id="blkSubSettings" hidden>
+            <label class="bb-row bb-row-compact" for="blkHideToggle">
+              <div class="bb-row-text">
+                <div class="bb-row-title">隱藏對方的文章與留言</div>
+                <div class="bb-row-desc">關閉時即時還原顯示並保留黑單標籤</div>
+              </div>
+              <span class="bb-switch">
+                <input type="checkbox" id="blkHideToggle" checked />
+                <span class="bb-switch-track"></span>
+              </span>
             </label>
-            <select class="bb-select" id="blkCacheHoursSelect">
-              <option value="12">12 小時</option>
-              <option value="24" selected>1 天（建議）</option>
-              <option value="72">3 天</option>
-              <option value="168">7 天</option>
-            </select>
-          </div>
 
-          <div class="bb-row bb-row-select">
-            <label class="bb-row-text" for="blkIntervalSelect">
-              <div class="bb-row-title">請求間隔</div>
+            <label class="bb-row bb-row-compact" for="blkAutoBlockToggle">
+              <div class="bb-row-text">
+                <div class="bb-row-title">自動反向黑單</div>
+                <div class="bb-row-desc">偵測到對方黑單你時自動將其加入黑名單</div>
+              </div>
+              <span class="bb-switch">
+                <input type="checkbox" id="blkAutoBlockToggle" checked />
+                <span class="bb-switch-track"></span>
+              </span>
             </label>
-            <select class="bb-select" id="blkIntervalSelect">
-              <option value="1500" selected>1.5 秒（建議）</option>
-              <option value="2000">2 秒</option>
-              <option value="3000">3 秒</option>
-              <option value="5000">5 秒</option>
-            </select>
-          </div>
 
-          <label class="bb-row bb-row-compact" for="blkDebugToggle">
+            <div class="bb-row bb-row-select">
+              <label class="bb-row-text" for="blkCacheHoursSelect">
+                <div class="bb-row-title">快取時間</div>
+              </label>
+              <select class="bb-select" id="blkCacheHoursSelect">
+                <option value="12">12 小時</option>
+                <option value="24" selected>1 天（建議）</option>
+                <option value="72">3 天</option>
+                <option value="168">7 天</option>
+              </select>
+            </div>
+
+            <div class="bb-row bb-row-select">
+              <label class="bb-row-text" for="blkIntervalSelect">
+                <div class="bb-row-title">請求間隔</div>
+              </label>
+              <select class="bb-select" id="blkIntervalSelect">
+                <option value="1500" selected>1.5 秒（建議）</option>
+                <option value="2000">2 秒</option>
+                <option value="3000">3 秒</option>
+                <option value="5000">5 秒</option>
+              </select>
+            </div>
+
+            <label class="bb-row bb-row-compact" for="blkDebugToggle">
+              <div class="bb-row-text">
+                <div class="bb-row-title">Console 除錯訊息</div>
+                <div class="bb-row-desc">於開發者工具輸出偵測流程紀錄</div>
+              </div>
+              <span class="bb-switch">
+                <input type="checkbox" id="blkDebugToggle" />
+                <span class="bb-switch-track"></span>
+              </span>
+            </label>
+
+            <div class="bb-blk-cache-bar">
+              <div class="bb-blk-cache-meta">
+                <span class="bb-blk-cache-count" id="blkCacheCount">已快取 <span id="blkTotalCount">0</span> 人（<button type="button" class="bb-blk-detected-link" id="blkDetectedLink" title="點擊開啟黑名單列表">偵測到 0 人</button>）</span>
+                <span class="bb-blk-cache-status" id="blkCacheStatus" aria-live="polite"></span>
+              </div>
+              <button type="button" class="bb-btn-secondary" id="blkClearCacheBtn">清除偵測快取</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Tab Panel 3: Image Quick Uploader -->
+      <div
+        class="bb-tab-panel"
+        role="tabpanel"
+        id="tabPanelUploader"
+        aria-labelledby="tabBtnUploader"
+        data-panel="uploader"
+        hidden
+      >
+        <section class="bb-card" id="uploaderSection">
+          <div class="bb-card-head">巴哈圖片快速上傳</div>
+
+          <label class="bb-row" for="imgUploaderToggle">
             <div class="bb-row-text">
-              <div class="bb-row-title">Console 除錯訊息</div>
-              <div class="bb-row-desc">於開發者工具輸出偵測流程紀錄</div>
+              <div class="bb-row-title">啟用貼上／拖曳快速上傳</div>
+              <div class="bb-row-desc">在哈啦區貼上或拖曳圖片直接上傳至巴哈圖床並插入編輯框</div>
             </div>
             <span class="bb-switch">
-              <input type="checkbox" id="blkDebugToggle" />
+              <input type="checkbox" id="imgUploaderToggle" checked />
               <span class="bb-switch-track"></span>
             </span>
           </label>
 
-          <div class="bb-blk-cache-bar">
-            <div class="bb-blk-cache-meta">
-              <span class="bb-blk-cache-count" id="blkCacheCount">已快取 <span id="blkTotalCount">0</span> 人（<button type="button" class="bb-blk-detected-link" id="blkDetectedLink" title="點擊開啟黑名單列表">偵測到 0 人</button>）</span>
-              <span class="bb-blk-cache-status" id="blkCacheStatus" aria-live="polite"></span>
-            </div>
-            <button type="button" class="bb-btn-secondary" id="blkClearCacheBtn">清除偵測快取</button>
+          <div class="bb-uploader-tips">
+            <div class="bb-uploader-tip-item">・直接貼進文章編輯框／留言框或拖曳檔案會立即上傳</div>
+            <div class="bb-uploader-tip-item">・於編輯框外全域貼上會先本機預覽，確認後才上傳</div>
+            <div class="bb-uploader-tip-item">・寬度超過 1920px 自動縮圖，多張依序上傳並自動重試</div>
           </div>
-        </div>
-      </section>
 
-      <!-- Beta Disclaimer Card -->
-      <div class="bb-notice-card">
-        <div class="bb-notice-title">測試開發階段提醒</div>
-        <p class="bb-notice-body">
-          若須進行<strong>板務管理等重要決策操作</strong>，建議先關閉上方「啟用現代化介面」並重新整理，暫時切換回巴哈姆特原版介面。
-        </p>
+          <div class="bb-img-history-bar">
+            <div class="bb-img-history-meta">
+              <span class="bb-img-history-count">已紀錄 <strong id="imgHistoryCount">0</strong> 張圖片</span>
+              <span class="bb-img-history-status" id="imgHistoryStatus" aria-live="polite"></span>
+            </div>
+            <button type="button" class="bb-btn-primary" id="openImgHistoryBtn">開啟上傳紀錄</button>
+          </div>
+        </section>
       </div>
     </main>
 
@@ -199,7 +289,7 @@
     </footer>
   </div>
 
-  <!-- Detected Blacklist Dialog -->
+  <!-- Detected Blacklist Dialog (Fallback when not on a Bahamut tab) -->
   <dialog class="bb-blk-dialog" id="blkListDialog" aria-labelledby="blkDialogTitle">
     <div class="bb-blk-dialog-card">
       <header class="bb-blk-dialog-head">
@@ -226,7 +316,32 @@
     </div>
   </dialog>
 
+  <!-- Upload History Dialog (Fallback when not on a Bahamut forum tab) -->
+  <dialog class="bb-blk-dialog bb-img-popup-dialog" id="imgHistoryDialog" aria-labelledby="imgDialogTitle">
+    <div class="bb-blk-dialog-card">
+      <header class="bb-blk-dialog-head">
+        <div class="bb-blk-dialog-title-wrap">
+          <h2 class="bb-blk-dialog-title" id="imgDialogTitle">圖片上傳紀錄</h2>
+          <span class="bb-img-dialog-count" id="imgDialogCount">0</span>
+        </div>
+        <button type="button" class="bb-blk-dialog-close" id="imgDialogCloseBtn" title="關閉 (Esc)" aria-label="關閉">✕</button>
+      </header>
+      <div class="bb-img-dialog-notice" id="imgDialogNotice">
+        目前分頁非巴哈哈啦區或未啟用擴充，可先在此複製或管理紀錄；於哈啦區分頁點擊將直接開啟寬敞頁面視窗。
+      </div>
+      <div class="bb-blk-dialog-body bb-img-dialog-body" id="imgDialogBody"></div>
+      <footer class="bb-blk-dialog-foot">
+        <div class="bb-img-dialog-foot-actions">
+          <button type="button" class="bb-btn-secondary" id="imgDialogExportBtn">匯出 JSON</button>
+          <button type="button" class="bb-btn-secondary bb-btn-danger" id="imgDialogClearBtn">清除全部</button>
+        </div>
+        <button type="button" class="bb-btn-secondary" id="imgDialogDoneBtn">關閉</button>
+      </footer>
+    </div>
+  </dialog>
+
   <script src="blacklist-core.js"></script>
+  <script src="image-uploader-core.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

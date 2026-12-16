@@ -1,6 +1,7 @@
 'use strict';
 
 const BLK_CORE = globalThis.BahaBlacklistCore;
+const IMG_CORE = globalThis.BahaImageUploaderCore;
 
 const KEYS = {
   enabled: 'bb_enabled',
@@ -9,6 +10,9 @@ const KEYS = {
   myPostsLastFloor: 'bb_my_posts_last_floor'
 };
 
+const ACTIVE_TAB_STORAGE_KEY = 'bb_popup_active_tab';
+const TAB_IDS = ['general', 'blacklist', 'uploader'];
+
 const versionPill = document.getElementById('versionPill');
 const masterToggle = document.getElementById('masterToggle');
 const autoPagerToggle = document.getElementById('autoPagerToggle');
@@ -16,8 +20,13 @@ const noticePreviewToggle = document.getElementById('noticePreviewToggle');
 const myPostsLastFloorToggle = document.getElementById('myPostsLastFloorToggle');
 const subSettingsSection = document.getElementById('subSettingsSection');
 const blacklistSection = document.getElementById('blacklistSection');
+const uploaderSection = document.getElementById('uploaderSection');
 const reloadBanner = document.getElementById('reloadBanner');
 const reloadBtn = document.getElementById('reloadBtn');
+
+// Tabs
+const tabButtons = Array.from(document.querySelectorAll('.bb-tab[role="tab"]'));
+const tabPanels = Array.from(document.querySelectorAll('.bb-tab-panel[role="tabpanel"]'));
 
 // Blacklist controls
 const blkEnabledToggle = document.getElementById('blkEnabledToggle');
@@ -42,9 +51,26 @@ const blkDialogBody = document.getElementById('blkDialogBody');
 const blkDialogCloseBtn = document.getElementById('blkDialogCloseBtn');
 const blkDialogDoneBtn = document.getElementById('blkDialogDoneBtn');
 
+// Image Uploader controls
+const imgUploaderToggle = document.getElementById('imgUploaderToggle');
+const imgHistoryCount = document.getElementById('imgHistoryCount');
+const imgHistoryStatus = document.getElementById('imgHistoryStatus');
+const openImgHistoryBtn = document.getElementById('openImgHistoryBtn');
+const imgHistoryDialog = document.getElementById('imgHistoryDialog');
+const imgDialogCount = document.getElementById('imgDialogCount');
+const imgDialogBody = document.getElementById('imgDialogBody');
+const imgDialogCloseBtn = document.getElementById('imgDialogCloseBtn');
+const imgDialogDoneBtn = document.getElementById('imgDialogDoneBtn');
+const imgDialogExportBtn = document.getElementById('imgDialogExportBtn');
+const imgDialogClearBtn = document.getElementById('imgDialogClearBtn');
+
+const imgHistoryStore = IMG_CORE?.createHistoryStore();
+
 let initialEnabled = true;
 let blkSettings = { ...BLK_CORE.DEFAULT_SETTINGS };
 let blkCacheSnapshot = {};
+let imgSettings = { ...(IMG_CORE?.DEFAULT_SETTINGS || { enabled: true }) };
+let imgHistorySnapshot = [];
 let cacheStatusTimer = null;
 
 try {
@@ -54,9 +80,53 @@ try {
   }
 } catch (_) {}
 
+// ---------- Accessible Tab Bar ----------
+function activateTab(tabId, { focus = false, persist = true } = {}) {
+  const nextId = TAB_IDS.includes(tabId) ? tabId : 'general';
+  for (const btn of tabButtons) {
+    const selected = btn.dataset.tab === nextId;
+    btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+    btn.setAttribute('tabindex', selected ? '0' : '-1');
+    if (selected && focus) btn.focus();
+  }
+  for (const panel of tabPanels) {
+    panel.hidden = panel.dataset.panel !== nextId;
+  }
+  if (persist) {
+    try {
+      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, nextId);
+    } catch (_) {}
+  }
+}
+
+try {
+  const savedTab = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
+  if (savedTab && TAB_IDS.includes(savedTab)) {
+    activateTab(savedTab, { focus: false, persist: false });
+  }
+} catch (_) {}
+
+tabButtons.forEach((btn, idx) => {
+  btn.addEventListener('click', () => {
+    activateTab(btn.dataset.tab, { focus: false, persist: true });
+  });
+  btn.addEventListener('keydown', (e) => {
+    let targetIdx = null;
+    if (e.key === 'ArrowRight') targetIdx = (idx + 1) % tabButtons.length;
+    else if (e.key === 'ArrowLeft') targetIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+    else if (e.key === 'Home') targetIdx = 0;
+    else if (e.key === 'End') targetIdx = tabButtons.length - 1;
+    if (targetIdx !== null) {
+      e.preventDefault();
+      activateTab(tabButtons[targetIdx].dataset.tab, { focus: true, persist: true });
+    }
+  });
+});
+
 function syncSubSettingsDisabled(enabled) {
   subSettingsSection?.classList.toggle('is-disabled', !enabled);
   blacklistSection?.classList.toggle('is-disabled', !enabled);
+  uploaderSection?.classList.toggle('is-disabled', !enabled);
 }
 
 function renderBlacklistSettings(nextSettings) {
@@ -74,6 +144,146 @@ function saveBlacklistSettings(patch) {
   const next = BLK_CORE.normalizeSettings({ ...blkSettings, ...patch });
   renderBlacklistSettings(next);
   chrome.storage.sync.set({ [BLK_CORE.SETTINGS_KEY]: next });
+}
+
+function renderImageUploaderSettings(nextSettings) {
+  if (!IMG_CORE) return;
+  imgSettings = IMG_CORE.normalizeSettings(nextSettings);
+  if (imgUploaderToggle) imgUploaderToggle.checked = imgSettings.enabled;
+}
+
+function saveImageUploaderSettings(patch) {
+  if (!IMG_CORE) return;
+  const next = IMG_CORE.normalizeSettings({ ...imgSettings, ...patch });
+  renderImageUploaderSettings(next);
+  chrome.storage.sync.set({ [IMG_CORE.SETTINGS_KEY]: next });
+}
+
+function renderImageHistoryCount(list) {
+  imgHistorySnapshot = IMG_CORE ? IMG_CORE.sanitizeHistoryList(list) : [];
+  if (imgHistoryCount) {
+    imgHistoryCount.textContent = String(imgHistorySnapshot.length);
+  }
+  if (imgHistoryDialog?.open) {
+    renderImageHistoryDialog();
+  }
+}
+
+async function copyTextInPopup(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {}
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return Boolean(ok);
+  } catch (_) {
+    return false;
+  }
+}
+
+function renderImageHistoryDialog() {
+  if (!imgDialogBody || !IMG_CORE) return;
+  const list = imgHistorySnapshot;
+  if (imgDialogCount) imgDialogCount.textContent = String(list.length);
+  if (imgDialogExportBtn) imgDialogExportBtn.disabled = list.length === 0;
+  if (imgDialogClearBtn) imgDialogClearBtn.disabled = list.length === 0;
+
+  imgDialogBody.textContent = '';
+
+  if (list.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'bb-blk-empty';
+    empty.textContent = '目前還沒有圖片上傳紀錄。在巴哈哈啦區貼上或拖曳圖片即可自動記錄於此。';
+    imgDialogBody.appendChild(empty);
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const item of list.slice(0, IMG_CORE.HISTORY_PAGE_SIZE)) {
+    const card = document.createElement('article');
+    card.className = 'bb-img-popup-card';
+
+    const img = document.createElement('img');
+    img.className = 'bb-img-popup-thumb';
+    img.loading = 'lazy';
+    img.src = item.url;
+    img.alt = '';
+
+    const meta = document.createElement('div');
+    meta.className = 'bb-img-popup-meta';
+    meta.textContent = `${IMG_CORE.formatTime(item.time)}・${IMG_CORE.formatSize(item.size)}`;
+    meta.title = meta.textContent;
+
+    const actions = document.createElement('div');
+    actions.className = 'bb-img-popup-actions';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.textContent = '複製';
+    let copyTimer = null;
+    copyBtn.addEventListener('click', async () => {
+      if (await copyTextInPopup(item.url)) {
+        copyBtn.textContent = '✓ 已複製';
+        copyBtn.classList.add('is-done');
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+          copyBtn.textContent = '複製';
+          copyBtn.classList.remove('is-done');
+        }, IMG_CORE.COPIED_RESET_DELAY);
+      }
+    });
+
+    const openLink = document.createElement('a');
+    openLink.href = item.url;
+    openLink.target = '_blank';
+    openLink.rel = 'noopener noreferrer';
+    openLink.textContent = '開啟 ↗';
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'is-danger';
+    delBtn.textContent = '刪除';
+    delBtn.addEventListener('click', async () => {
+      if (!window.confirm('確定要從上傳紀錄中刪除這張圖片嗎？（不會刪除巴哈圖床原圖）')) return;
+      const next = await imgHistoryStore.remove(item.url).catch(() => null);
+      if (next) renderImageHistoryCount(next);
+    });
+
+    actions.append(copyBtn, openLink, delBtn);
+    card.append(img, meta, actions);
+    frag.appendChild(card);
+  }
+  imgDialogBody.appendChild(frag);
+}
+
+function openImageHistoryFallbackDialog() {
+  if (!imgHistoryDialog) return;
+  renderImageHistoryDialog();
+  if (typeof imgHistoryDialog.showModal === 'function') {
+    if (!imgHistoryDialog.open) imgHistoryDialog.showModal();
+  } else {
+    imgHistoryDialog.setAttribute('open', '');
+  }
+}
+
+function closeImageHistoryFallbackDialog() {
+  if (!imgHistoryDialog) return;
+  if (typeof imgHistoryDialog.close === 'function' && imgHistoryDialog.open) {
+    imgHistoryDialog.close();
+  } else {
+    imgHistoryDialog.removeAttribute('open');
+  }
 }
 
 function renderCacheCount(cacheObj) {
@@ -260,11 +470,12 @@ function showInlineCacheStatus(message) {
   }, 2400);
 }
 
-async function getActiveBahamutTab() {
+async function getActiveBahamutTab({ forumOnly = false } = {}) {
   try {
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
     const tab = tabs?.[0];
-    if (tab?.id && typeof tab.url === 'string' && /^https:\/\/[^/]*\.gamer\.com\.tw\//i.test(tab.url)) {
+    const pattern = forumOnly ? /^https:\/\/forum\.gamer\.com\.tw\//i : /^https:\/\/[^/]*\.gamer\.com\.tw\//i;
+    if (tab?.id && typeof tab.url === 'string' && pattern.test(tab.url)) {
       return tab;
     }
   } catch (_) {}
@@ -283,7 +494,7 @@ async function updateReloadBannerVisibility(currentEnabled) {
 
 async function checkActiveTabLoginState() {
   if (!blkLoginWarning) return;
-  const tab = await getActiveBahamutTab();
+  const tab = await getActiveBahamutTab({ forumOnly: true });
   if (!tab?.id || !/^https:\/\/forum\.gamer\.com\.tw\/(?:C|Co)\.php/i.test(tab.url || '')) {
     blkLoginWarning.hidden = true;
     return;
@@ -302,7 +513,8 @@ chrome.storage.sync.get(
     [KEYS.autoPager]: true,
     [KEYS.noticePreview]: true,
     [KEYS.myPostsLastFloor]: true,
-    [BLK_CORE.SETTINGS_KEY]: BLK_CORE.DEFAULT_SETTINGS
+    [BLK_CORE.SETTINGS_KEY]: BLK_CORE.DEFAULT_SETTINGS,
+    ...(IMG_CORE ? { [IMG_CORE.SETTINGS_KEY]: IMG_CORE.DEFAULT_SETTINGS } : {})
   },
   (res) => {
     initialEnabled = res[KEYS.enabled] !== false;
@@ -312,8 +524,18 @@ chrome.storage.sync.get(
     myPostsLastFloorToggle.checked = res[KEYS.myPostsLastFloor] !== false;
     syncSubSettingsDisabled(initialEnabled);
     renderBlacklistSettings(res[BLK_CORE.SETTINGS_KEY]);
+    if (IMG_CORE) {
+      renderImageUploaderSettings(res[IMG_CORE.SETTINGS_KEY]);
+    }
   }
 );
+
+if (imgHistoryStore) {
+  imgHistoryStore
+    .load()
+    .then(renderImageHistoryCount)
+    .catch(() => renderImageHistoryCount([]));
+}
 
 const recovery = document.getElementById('blkRecovery');
 const summary = document.getElementById('blkRecoverySummary');
@@ -392,8 +614,14 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === 'local' && key && changes[key]) {
     renderCacheCount(changes[key].newValue);
   }
+  if (areaName === 'local' && IMG_CORE && changes[IMG_CORE.HISTORY_KEY]) {
+    renderImageHistoryCount(changes[IMG_CORE.HISTORY_KEY].newValue);
+  }
   if (areaName === 'sync' && changes[BLK_CORE.SETTINGS_KEY]) {
     renderBlacklistSettings(changes[BLK_CORE.SETTINGS_KEY].newValue);
+  }
+  if (areaName === 'sync' && IMG_CORE && changes[IMG_CORE.SETTINGS_KEY]) {
+    renderImageUploaderSettings(changes[IMG_CORE.SETTINGS_KEY].newValue);
   }
 });
 
@@ -444,6 +672,54 @@ blkIntervalSelect?.addEventListener('change', () => {
 
 blkDebugToggle?.addEventListener('change', () => {
   saveBlacklistSettings({ debug: blkDebugToggle.checked });
+});
+
+imgUploaderToggle?.addEventListener('change', () => {
+  saveImageUploaderSettings({ enabled: imgUploaderToggle.checked });
+});
+
+openImgHistoryBtn?.addEventListener('click', async () => {
+  const tab = await getActiveBahamutTab({ forumOnly: true });
+  if (tab?.id) {
+    try {
+      const res = await chrome.tabs.sendMessage(tab.id, { type: 'bb:open-img-history-dialog' });
+      if (res?.ok) {
+        window.close();
+        return;
+      }
+    } catch (_) {}
+  }
+  openImageHistoryFallbackDialog();
+});
+
+imgDialogCloseBtn?.addEventListener('click', closeImageHistoryFallbackDialog);
+imgDialogDoneBtn?.addEventListener('click', closeImageHistoryFallbackDialog);
+imgHistoryDialog?.addEventListener('click', (e) => {
+  if (e.target === imgHistoryDialog) closeImageHistoryFallbackDialog();
+});
+
+imgDialogExportBtn?.addEventListener('click', () => {
+  if (!imgHistorySnapshot.length) return;
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(
+    new Blob([JSON.stringify(imgHistorySnapshot, null, 2)], { type: 'application/json' })
+  );
+  link.download = `baha-upload-history-${Date.now()}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
+
+imgDialogClearBtn?.addEventListener('click', async () => {
+  if (!imgHistoryStore || !imgHistorySnapshot.length) return;
+  if (!window.confirm('確定要清除全部上傳紀錄？圖片本身不會被刪除。')) return;
+  await imgHistoryStore.clear().catch(() => null);
+  renderImageHistoryCount([]);
+  if (imgHistoryStatus) {
+    imgHistoryStatus.textContent = '已清除';
+    setTimeout(() => {
+      if (imgHistoryStatus.textContent === '已清除') imgHistoryStatus.textContent = '';
+    }, 2400);
+  }
 });
 
 blkDetectedLink?.addEventListener('click', async () => {

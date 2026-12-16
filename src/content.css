@@ -680,7 +680,9 @@ html {
   position: sticky !important;
   top: 44px !important;
   margin-top: -40px !important;
-  margin-bottom: 10px !important;
+  /* Must stay 0px (matching native forum.css) because forum_c.js dockedTitle() toggles
+   * display: block/none at scrollY === 0; any non-zero net height causes a 10px layout jump. */
+  margin-bottom: 0 !important;
   height: 40px !important;
   z-index: 89 !important;
   opacity: 0 !important;

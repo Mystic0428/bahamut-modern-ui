@@ -1,6 +1,17 @@
 (() => {
   'use strict';
 
+  // Synchronously flag collapsed B.php Now! chatroom at document_start so bpage.css
+  // reserves the collapsed height instead of 560px when user has collapsed it.
+  if (location.hostname === 'forum.gamer.com.tw' && /^\/B\.php$/i.test(location.pathname)) {
+    try {
+      const bsn = new URLSearchParams(location.search).get('bsn');
+      if (bsn && /^\d+$/.test(bsn) && localStorage.getItem(`FORUM_IM_${bsn}`)) {
+        document.documentElement?.classList.add('bb-bpage-chat-collapsed');
+      }
+    } catch (_) {}
+  }
+
   function bindNativeTooltip(btn) {
     if (!btn || btn.dataset.bbTooltipBound === '1') return;
     btn.dataset.bbTooltipBound = '1';

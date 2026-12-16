@@ -449,7 +449,7 @@ export async function runLiveVerify(opts = {}) {
     }
 
     const cls = telemetry ? Number(telemetry.cls.toFixed(5)) : null;
-    const clsReportOnly = telemetry?.page === 'https://forum.gamer.com.tw/B.php';
+    const clsReportOnly = false;
     const failures = [];
     if (extErrors.length > 0) {
       failures.push(`Extension raised ${extErrors.length} runtime error(s)`);

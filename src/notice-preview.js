@@ -10,7 +10,13 @@
   const NOTICE_PREVIEW_KEY = 'bb_notice_preview';
   const INTERACTIVE_POPOVER_SELECTOR = '.baha_gif, .add-gif_box, .dropdown-menu, .tippy-option-menu';
   const INTERACTIVE_EVENT_TARGET_SELECTOR =
-    '.bb-notice-dialog-card, .bb-wall-edge-btn, [data-tippy-root], .tippy-box, .baha_gif, .add-gif_box';
+    '.bb-notice-dialog-card, .bb-wall-edge-btn, .bb-wall-left-peek-cover, .bb-wall-reply-right-tab, [data-tippy-root], .tippy-box, .baha_gif, .add-gif_box';
+
+  function extractReplyThreadTitle(msgText) {
+    const clean = String(msgText || '').replace(/\s+/g, ' ').trim();
+    const match = clean.match(/^在\s+(.+?)\s+中有了新的回應[。.]?$/);
+    return (match && match[1] ? match[1].trim() : clean) || '最新回應';
+  }
 
   function eventHitsSelector(event, selector) {
     if (!event) return false;
@@ -544,8 +550,7 @@
       }
     }
 
-    // Intercept left-clicks on single-floor Co.php links inside .notice-popover;
-    // keep multi-post C.php links ("在 ... 中有了新的回應") opening in a new tab natively.
+    // Intercept left-clicks on single-floor Co.php links and ForumReply C.php links inside .notice-popover
     noticePopover.addEventListener('click', (e) => {
       if (!noticePreviewEnabled) return;
       if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -562,7 +567,41 @@
         return;
       }
 
-      if (parsed.origin !== 'https://forum.gamer.com.tw' || !/^\/Co\.php$/i.test(parsed.pathname)) {
+      if (parsed.origin !== 'https://forum.gamer.com.tw') {
+        return;
+      }
+
+      const fullNoticeMsg =
+        link.querySelector('.member-service__msg')?.textContent?.trim() ||
+        link.textContent?.trim() ||
+        '';
+
+      if (/^\/C\.php$/i.test(parsed.pathname)) {
+        const bsn = parsed.searchParams.get('bsn');
+        const snA = parsed.searchParams.get('snA');
+        const isReplyNotice =
+          parsed.searchParams.get('last') === '1' || /新的回應/.test(fullNoticeMsg);
+        if (!bsn || !snA || !isReplyNotice) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        const fetchUrl = `https://forum.gamer.com.tw/C.php?bsn=${encodeURIComponent(bsn)}&snA=${encodeURIComponent(snA)}&last=1`;
+        window.dispatchEvent(
+          new CustomEvent('bb:open-reply-wall', {
+            detail: {
+              bsn,
+              snA,
+              fetchUrl,
+              openUrl: parsed.toString(),
+              threadTitle: extractReplyThreadTitle(fullNoticeMsg)
+            }
+          })
+        );
+        return;
+      }
+
+      if (!/^\/Co\.php$/i.test(parsed.pathname)) {
         return;
       }
 
@@ -570,10 +609,6 @@
       e.stopPropagation();
 
       // Keep .notice-popover open in the background so user can continue browsing notifications
-      const fullNoticeMsg =
-        link.querySelector('.member-service__msg')?.textContent?.trim() ||
-        link.textContent?.trim() ||
-        '';
       const fallbackTitle = fullNoticeMsg.slice(0, 60) || '通知內容';
       const isGroupedNewComment = /有了新的留言/.test(fullNoticeMsg);
       const isNewCommentNotice = /留言/.test(fullNoticeMsg);
@@ -598,12 +633,20 @@
         <path d="M17.9988 5.34954C17.4975 5.13819 16.9224 5.37411 16.7111 5.87053C16.4997 6.37187 16.7307 6.94693 17.2321 7.15828C19.2522 8.0135 20.5596 9.98443 20.5596 12.1815C20.5596 14.3785 19.2816 16.3052 17.3009 17.1752C16.8045 17.3914 16.5784 17.9714 16.7946 18.4678C16.9568 18.8364 17.3156 19.0576 17.6941 19.0576C17.8268 19.0576 17.9595 19.033 18.0873 18.9741C20.7807 17.7895 22.5256 15.1256 22.5256 12.1815C22.5256 9.23734 20.7463 6.51441 17.9988 5.34954Z"/>
       </svg>
     `;
+    const REPLY_THREAD_SVG_HTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        <path d="M8 9h8"></path>
+        <path d="M8 13h5"></path>
+      </svg>
+    `;
     const ALLOWED_SWITCH_META = {
       ForumComment: { label: '新留言', tone: 'comment' },
       ForumCommentReply: { label: '回覆留言', tone: 'reply' },
       ForumCommentTag: { label: '提及你', tone: 'tag' },
       ForumGp: { label: '獲得推', tone: 'gp' },
-      ForumCommentGp: { label: '留言獲推', tone: 'comment-gp' }
+      ForumCommentGp: { label: '留言獲推', tone: 'comment-gp' },
+      ForumReply: { label: '新回應', tone: 'thread-reply' }
     };
 
     // 1. Floating trigger pill (top-right by default, freely draggable)
@@ -624,6 +667,7 @@
     const PILL_POS_STORAGE_KEY = 'bb_unread_wall_pill_pos_v1';
     const PILL_DRAG_THRESHOLD_PX = 5;
     let savedPillPos = null;
+    let pillPositionLoaded = false;
     let pillDragState = null;
     let suppressNextPillClick = false;
     let suppressPillClickTimer = null;
@@ -664,15 +708,15 @@
     }
 
     function applySavedPillPosition() {
-      if (!savedPillPos) {
-        pillBtn.style.left = '';
-        pillBtn.style.right = '';
-        pillBtn.style.top = '';
-        return;
-      }
       const width = pillBtn.offsetWidth || Math.round(pillBtn.getBoundingClientRect().width) || 160;
       const height = pillBtn.offsetHeight || Math.round(pillBtn.getBoundingClientRect().height) || 36;
       const { minLeft, maxLeft, minTop, maxTop, viewportW } = getPillViewportBounds(width, height);
+      if (!savedPillPos) {
+        pillBtn.style.left = '';
+        pillBtn.style.right = '';
+        pillBtn.style.top = minTop > 96 ? `${minTop}px` : '';
+        return;
+      }
       const rawLeft =
         savedPillPos.anchorX === 'right'
           ? viewportW - width - savedPillPos.offsetX
@@ -693,32 +737,49 @@
     }
 
     function loadPillPosition() {
+      let settled = false;
+      const finishLoad = (rawPos) => {
+        if (settled) return;
+        settled = true;
+        savedPillPos = normalizePillPos(rawPos);
+        pillPositionLoaded = true;
+        if (!pillDragState) {
+          syncPillVisibility();
+        }
+      };
+
       if (typeof chrome !== 'undefined' && chrome.storage?.local) {
         try {
           chrome.storage.local.get({ [PILL_POS_STORAGE_KEY]: null }, (res) => {
-            const nextPos = normalizePillPos(res?.[PILL_POS_STORAGE_KEY]);
-            savedPillPos = nextPos;
-            if (!pillDragState) {
-              applySavedPillPosition();
+            if (chrome.runtime?.lastError) {
+              finishLoad(null);
+              return;
             }
+            finishLoad(res?.[PILL_POS_STORAGE_KEY] ?? null);
           });
-        } catch (_) {}
+          return;
+        } catch (_) {
+          finishLoad(null);
+          return;
+        }
       }
+      finishLoad(null);
     }
 
     if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName === 'local' && Object.prototype.hasOwnProperty.call(changes, PILL_POS_STORAGE_KEY)) {
           savedPillPos = normalizePillPos(changes[PILL_POS_STORAGE_KEY].newValue);
+          pillPositionLoaded = true;
           if (!pillDragState) {
-            applySavedPillPosition();
+            syncPillVisibility();
           }
         }
       });
     }
 
     window.addEventListener('resize', () => {
-      if (!pillDragState && savedPillPos) {
+      if (pillPositionLoaded && !pillDragState) {
         applySavedPillPosition();
       }
     });
@@ -825,9 +886,8 @@
 
     pillBtn.addEventListener('pointerup', (e) => finishPillDrag(e, { cancelled: false }));
     pillBtn.addEventListener('pointercancel', (e) => finishPillDrag(e, { cancelled: true }));
-    loadPillPosition();
 
-    // 2. Wall backdrop & stage
+    // 2. Wall backdrop & dual-pane stage (primary vertical wall + slide-in ForumReply floor carousel)
     const backdrop = document.createElement('div');
     backdrop.className = 'bb-notice-dialog-backdrop bb-notice-wall-backdrop';
     backdrop.setAttribute('role', 'dialog');
@@ -835,25 +895,49 @@
     backdrop.setAttribute('aria-label', '未讀通知動態牆');
     backdrop.innerHTML = `
       <div class="bb-notice-wall-stage">
-        <button type="button" class="bb-wall-edge-btn bb-wall-edge-btn--prev" aria-label="切換上一則通知">↑ 點擊切換上一則通知</button>
-        <div class="bb-wall-overscroll bb-wall-overscroll--top" aria-live="polite">
-          <span class="bb-wall-overscroll-label">已經是最上方</span>
+        <div class="bb-wall-primary-pane">
+          <button type="button" class="bb-wall-edge-btn bb-wall-edge-btn--prev" aria-label="切換上一則通知">↑ 點擊切換上一則通知</button>
+          <div class="bb-wall-overscroll bb-wall-overscroll--top" aria-live="polite">
+            <span class="bb-wall-overscroll-label">已經是最上方</span>
+          </div>
+          <div class="bb-notice-wall-track"></div>
+          <div class="bb-wall-overscroll bb-wall-overscroll--bottom" aria-live="polite">
+            <span class="bb-wall-overscroll-label">已經到底了</span>
+          </div>
+          <button type="button" class="bb-wall-edge-btn bb-wall-edge-btn--next" aria-label="切換下一則通知">↓ 點擊切換下一則通知</button>
         </div>
-        <div class="bb-notice-wall-track"></div>
-        <div class="bb-wall-overscroll bb-wall-overscroll--bottom" aria-live="polite">
-          <span class="bb-wall-overscroll-label">已經到底了</span>
+        <button type="button" class="bb-wall-left-peek-cover" aria-label="返回通知列表">
+          <span class="bb-wall-left-peek-pill">← 返回通知</span>
+        </button>
+        <div class="bb-wall-reply-pane" aria-hidden="true">
+          <button type="button" class="bb-wall-edge-btn bb-wall-edge-btn--prev bb-reply-edge-btn--prev" aria-label="切換上一樓">↑ 點擊切換上一樓</button>
+          <div class="bb-wall-overscroll bb-wall-overscroll--top bb-reply-overscroll--top" aria-live="polite">
+            <span class="bb-wall-overscroll-label">已經是本頁第一樓</span>
+          </div>
+          <div class="bb-wall-reply-track"></div>
+          <div class="bb-wall-overscroll bb-wall-overscroll--bottom bb-reply-overscroll--bottom" aria-live="polite">
+            <span class="bb-wall-overscroll-label">已經是最新樓層</span>
+          </div>
+          <button type="button" class="bb-wall-edge-btn bb-wall-edge-btn--next bb-reply-edge-btn--next" aria-label="切換下一樓">↓ 點擊切換下一樓</button>
         </div>
-        <button type="button" class="bb-wall-edge-btn bb-wall-edge-btn--next" aria-label="切換下一則通知">↓ 點擊切換下一則通知</button>
       </div>
     `;
     document.body.appendChild(backdrop);
     attachModalWheelLock(backdrop);
 
     const trackEl = backdrop.querySelector('.bb-notice-wall-track');
-    const prevEdgeBtn = backdrop.querySelector('.bb-wall-edge-btn--prev');
-    const nextEdgeBtn = backdrop.querySelector('.bb-wall-edge-btn--next');
-    const topOverscrollEl = backdrop.querySelector('.bb-wall-overscroll--top');
-    const bottomOverscrollEl = backdrop.querySelector('.bb-wall-overscroll--bottom');
+    const prevEdgeBtn = backdrop.querySelector('.bb-wall-primary-pane .bb-wall-edge-btn--prev');
+    const nextEdgeBtn = backdrop.querySelector('.bb-wall-primary-pane .bb-wall-edge-btn--next');
+    const topOverscrollEl = backdrop.querySelector('.bb-wall-primary-pane .bb-wall-overscroll--top');
+    const bottomOverscrollEl = backdrop.querySelector('.bb-wall-primary-pane .bb-wall-overscroll--bottom');
+
+    const leftPeekCover = backdrop.querySelector('.bb-wall-left-peek-cover');
+    const replyPaneEl = backdrop.querySelector('.bb-wall-reply-pane');
+    const replyTrackEl = backdrop.querySelector('.bb-wall-reply-track');
+    const replyPrevEdgeBtn = backdrop.querySelector('.bb-reply-edge-btn--prev');
+    const replyNextEdgeBtn = backdrop.querySelector('.bb-reply-edge-btn--next');
+    const replyTopOverscrollEl = backdrop.querySelector('.bb-reply-overscroll--top');
+    const replyBottomOverscrollEl = backdrop.querySelector('.bb-reply-overscroll--bottom');
 
     prevEdgeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -862,6 +946,18 @@
     nextEdgeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       goToIndex(activeIndex + 1);
+    });
+    leftPeekCover.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeReplyPane();
+    });
+    replyPrevEdgeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      goToReplyFloorIndex(replyActiveIndex - 1);
+    });
+    replyNextEdgeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      goToReplyFloorIndex(replyActiveIndex + 1);
     });
 
     const WALL_BACKDROP_SELECTOR = '.bb-notice-wall-backdrop';
@@ -882,6 +978,14 @@
     let topOverscrollTimer = null;
     let bottomOverscrollTimer = null;
     let lastWheelSwitchAt = 0;
+    let replyOpen = false;
+    let replyStandalone = false;
+    let replySessionId = 0;
+    let replySlots = [];
+    let replyActiveIndex = 0;
+    let replyTopOverscrollTimer = null;
+    let replyBottomOverscrollTimer = null;
+    let replyCleanupTimer = null;
     const quarantinedBgPosts = [];
 
     function normalizeCachedWallItem(item) {
@@ -896,8 +1000,10 @@
         typeof item.isNew === 'boolean'
           ? item.isNew
           : events.some((ev) => ev.isNew === true);
+      const kind = item.kind === 'forum-reply' ? 'forum-reply' : 'single-floor';
       return {
         ...item,
+        kind,
         events,
         isNew
       };
@@ -1023,6 +1129,21 @@
       return state.hasUnread && (consumedBadgeSignature === null || consumedBadgeSignature !== state.signature);
     }
 
+    function revealPillIfReady() {
+      if (wallOpen || !pillPositionLoaded) {
+        pillBtn.classList.remove('bb-visible');
+        return;
+      }
+      const wasVisible = pillBtn.classList.contains('bb-visible');
+      if (!pillDragState) {
+        applySavedPillPosition();
+      }
+      if (!wasVisible) {
+        void pillBtn.offsetWidth;
+      }
+      pillBtn.classList.add('bb-visible');
+    }
+
     function syncPillVisibility({ resetConsumed = false } = {}) {
       const state = readUnreadBadgeState();
       if (!state.hasUnread) {
@@ -1036,8 +1157,7 @@
         pillBtn.classList.remove('bb-unread-wall-pill--recent');
         pillTextEl.textContent = `有 ${state.countText} 則未讀通知`;
         pillBtn.setAttribute('aria-label', `開啟未讀通知動態牆（有 ${state.countText} 則未讀通知）`);
-        pillBtn.classList.toggle('bb-visible', !wallOpen);
-        if (savedPillPos && !pillDragState) applySavedPillPosition();
+        revealPillIfReady();
         return;
       }
 
@@ -1045,8 +1165,7 @@
         pillBtn.classList.add('bb-unread-wall-pill--recent');
         pillTextEl.textContent = `最近通知 (${cachedLastIndex + 1}/${cachedWallItems.length})`;
         pillBtn.setAttribute('aria-label', `重新開啟最近通知（第 ${cachedLastIndex + 1} / ${cachedWallItems.length} 則）`);
-        pillBtn.classList.toggle('bb-visible', !wallOpen);
-        if (savedPillPos && !pillDragState) applySavedPillPosition();
+        revealPillIfReady();
         return;
       }
 
@@ -1125,6 +1244,7 @@
       if (btnName && Object.prototype.hasOwnProperty.call(ALLOWED_SWITCH_META, btnName)) {
         return btnName;
       }
+      if (/\/C\.php/i.test(url) && /新的回應/.test(msgText)) return 'ForumReply';
       if (/回覆了你的留言|回覆.*留言/.test(msgText)) return 'ForumCommentReply';
       if (/提到了你|提及|標記/.test(msgText)) return 'ForumCommentTag';
       if (/推了.*留言|留言.*推/.test(msgText)) return 'ForumCommentGp';
@@ -1201,11 +1321,15 @@
     }
 
     try { sessionStorage.removeItem('bb_unread_wall_cache_v1'); } catch (_) {}
+    loadPillPosition();
     refreshWallOwner();
     if (!wallOwner && document.readyState === 'complete') loadWallCache();
     window.addEventListener('load', () => {
       refreshWallOwner();
       if (!wallOwner) loadWallCache();
+      if (pillPositionLoaded && !pillDragState) {
+        applySavedPillPosition();
+      }
     }, { once: true });
     window.addEventListener('pageshow', refreshWallOwner);
     window.addEventListener('focus', refreshWallOwner);
@@ -1244,7 +1368,7 @@
       return list;
     }
 
-    function parseSingleFloorNoticeTarget(item) {
+    function parseSupportedNoticeTarget(item) {
       if (!item) return null;
       const switchName = item?.switch?.name;
       if (!switchName || !Object.prototype.hasOwnProperty.call(ALLOWED_SWITCH_META, switchName)) {
@@ -1258,14 +1382,26 @@
       } catch (_) {
         return null;
       }
-      if (parsed.origin !== 'https://forum.gamer.com.tw' || !/^\/Co\.php$/i.test(parsed.pathname)) {
+      if (parsed.origin !== 'https://forum.gamer.com.tw') {
+        return null;
+      }
+
+      if (switchName === 'ForumReply') {
+        if (!/^\/C\.php$/i.test(parsed.pathname)) return null;
+        const bsn = parsed.searchParams.get('bsn');
+        const snA = parsed.searchParams.get('snA');
+        if (!bsn || !snA) return null;
+        return { kind: 'forum-reply', switchName, parsed, bsn, snA };
+      }
+
+      if (!/^\/Co\.php$/i.test(parsed.pathname)) {
         return null;
       }
 
       const bsn = parsed.searchParams.get('bsn');
       const sn = parsed.searchParams.get('sn');
       if (!bsn || !sn) return null;
-      return { switchName, parsed, bsn, sn };
+      return { kind: 'single-floor', switchName, parsed, bsn, sn };
     }
 
     function countUnsupportedNewNotifications(rawList) {
@@ -1273,7 +1409,7 @@
       let count = 0;
       for (const item of rawList) {
         if (!item || item.new !== true) continue;
-        if (!parseSingleFloorNoticeTarget(item)) {
+        if (!parseSupportedNoticeTarget(item)) {
           count++;
         }
       }
@@ -1281,21 +1417,64 @@
     }
 
     function parseAndMergeNotifications(rawList, { onlyNew = true } = {}) {
-      const byFloorKey = new Map();
+      const byKey = new Map();
 
       for (const item of rawList) {
         if (!item || (onlyNew && item.new !== true)) continue;
-        const target = parseSingleFloorNoticeTarget(item);
+        const target = parseSupportedNoticeTarget(item);
         if (!target) continue;
-        const { switchName, parsed, bsn, sn } = target;
+        const { kind, switchName, parsed, bsn, sn, snA } = target;
+        const messageText = stripHtmlToText(item.message || '');
+        const isNew = item.new === true;
+
+        if (kind === 'forum-reply') {
+          const replyKey = `reply:${bsn}:${snA}`;
+          const threadTitle = extractReplyThreadTitle(messageText);
+          const fetchUrl = `https://forum.gamer.com.tw/C.php?bsn=${encodeURIComponent(bsn)}&snA=${encodeURIComponent(snA)}&last=1`;
+          const eventObj = {
+            type: switchName,
+            meta: ALLOWED_SWITCH_META[switchName],
+            message: messageText,
+            date: typeof item.date === 'string' ? item.date.trim() : '',
+            image: typeof item.image === 'string' ? item.image : '',
+            notificationKey: item.notificationKey || '',
+            url: parsed.toString(),
+            commentId: null,
+            isNew
+          };
+
+          let group = byKey.get(replyKey);
+          if (!group) {
+            group = {
+              kind: 'forum-reply',
+              key: replyKey,
+              bsn,
+              snA,
+              fetchUrl,
+              openUrl: parsed.toString(),
+              threadTitle,
+              events: [],
+              highlightCommentIds: [],
+              hasGroupedNewComment: false,
+              isNew: false,
+              latestDate: eventObj.date,
+              fallbackTitle: threadTitle
+            };
+            byKey.set(replyKey, group);
+          }
+
+          group.events.push(eventObj);
+          if (isNew) {
+            group.isNew = true;
+          }
+          continue;
+        }
 
         const floorKey = `${bsn}:${sn}`;
         const hash = parsed.hash || '';
         const commentMatch = hash.match(/^#comment(\d+)$/i);
         const commentId = commentMatch ? commentMatch[1] : null;
-        const messageText = stripHtmlToText(item.message || '');
 
-        const isNew = item.new === true;
         const eventObj = {
           type: switchName,
           meta: ALLOWED_SWITCH_META[switchName],
@@ -1308,9 +1487,10 @@
           isNew
         };
 
-        let group = byFloorKey.get(floorKey);
+        let group = byKey.get(floorKey);
         if (!group) {
           group = {
+            kind: 'single-floor',
             key: floorKey,
             bsn,
             sn,
@@ -1323,7 +1503,7 @@
             latestDate: eventObj.date,
             fallbackTitle: messageText.slice(0, 64) || '未讀通知'
           };
-          byFloorKey.set(floorKey, group);
+          byKey.set(floorKey, group);
         }
 
         group.events.push(eventObj);
@@ -1341,15 +1521,15 @@
         }
       }
 
-      return Array.from(byFloorKey.values());
+      return Array.from(byKey.values());
     }
 
     // --- DOM ID quarantine for background page & inactive wall slots ---
-    function stashSlotIds(slot) {
+    function stashSlotIds(slot, prefixOverride = null) {
       if (!slot || slot.idsStashed || !slot.bodyEl) return;
       const stashedIds = [];
       const stashedSnbs = [];
-      const prefix = `__bb_w${slot.index}_`;
+      const prefix = prefixOverride || `__bb_w${slot.index}_`;
 
       for (const el of slot.bodyEl.querySelectorAll('[id]')) {
         const origId = el.id;
@@ -1601,7 +1781,11 @@
 
     async function ensureSlotLoaded(index, sessionId) {
       const slot = slots[index];
-      if (!slot || slot.state === 'loading' || slot.state === 'loaded') return;
+      if (!slot || slot.state === 'loading' || slot.state === 'loaded' || slot.state === 'ready-entry') return;
+      if (slot.item?.kind === 'forum-reply') {
+        slot.state = 'ready-entry';
+        return;
+      }
       slot.state = 'loading';
 
       try {
@@ -1710,6 +1894,435 @@
         topOverscrollTimer = timer;
       } else {
         bottomOverscrollTimer = timer;
+      }
+    }
+
+    // --- Right Slide-In ForumReply Floor Carousel ---
+    function computeInitialReplyFloorIndex(posts, myUid) {
+      if (!Array.isArray(posts) || posts.length === 0) return 0;
+      const normalizedMe = String(myUid || '').trim().toLowerCase();
+      if (normalizedMe) {
+        let myLastIdx = -1;
+        for (let i = 0; i < posts.length; i++) {
+          const uid = (posts[i]?.querySelector('.userid')?.textContent || '').trim().toLowerCase();
+          if (uid && uid === normalizedMe) {
+            myLastIdx = i;
+          }
+        }
+        if (myLastIdx >= 0) {
+          return myLastIdx + 1 < posts.length ? myLastIdx + 1 : posts.length - 1;
+        }
+      }
+      return posts.length - 1;
+    }
+
+    function clearReplyOverscrollFeedback() {
+      if (replyTopOverscrollTimer) {
+        clearTimeout(replyTopOverscrollTimer);
+        replyTopOverscrollTimer = null;
+      }
+      if (replyBottomOverscrollTimer) {
+        clearTimeout(replyBottomOverscrollTimer);
+        replyBottomOverscrollTimer = null;
+      }
+      replyTopOverscrollEl.classList.remove('bb-overscroll-active');
+      replyBottomOverscrollEl.classList.remove('bb-overscroll-active');
+    }
+
+    function triggerReplyOverscroll(edge) {
+      if (!wallOpen || !replyOpen || replySlots.length === 0) return;
+      const isTop = edge === 'top';
+      const el = isTop ? replyTopOverscrollEl : replyBottomOverscrollEl;
+      const otherEl = isTop ? replyBottomOverscrollEl : replyTopOverscrollEl;
+
+      otherEl.classList.remove('bb-overscroll-active');
+      if (isTop && replyTopOverscrollTimer) {
+        clearTimeout(replyTopOverscrollTimer);
+        replyTopOverscrollTimer = null;
+      } else if (!isTop && replyBottomOverscrollTimer) {
+        clearTimeout(replyBottomOverscrollTimer);
+        replyBottomOverscrollTimer = null;
+      }
+
+      el.classList.remove('bb-overscroll-active');
+      void el.offsetHeight;
+      el.classList.add('bb-overscroll-active');
+
+      const timer = setTimeout(() => {
+        el.classList.remove('bb-overscroll-active');
+        if (isTop) {
+          replyTopOverscrollTimer = null;
+        } else {
+          replyBottomOverscrollTimer = null;
+        }
+      }, 760);
+
+      if (isTop) {
+        replyTopOverscrollTimer = timer;
+      } else {
+        replyBottomOverscrollTimer = timer;
+      }
+    }
+
+    function activateReplyFloorSlot(slot, rSessionId) {
+      if (!slot || rSessionId !== replySessionId || !replyOpen) return;
+
+      for (const other of replySlots) {
+        if (other !== slot) {
+          stashSlotIds(other, `__bb_r${other.index}_`);
+        }
+      }
+
+      restoreSlotIds(slot);
+      quarantineBackgroundForSlot(slot);
+
+      if (!slot.hydrated) {
+        slot.hydrated = true;
+        window.dispatchEvent(
+          new CustomEvent('bb:hydrate-posts', {
+            detail: {
+              containerSelector: `.bb-reply-wall-slot[data-bb-reply-slot="${slot.index}"] .bb-notice-dialog-body`,
+              coAssets: slot.coAssets || null
+            }
+          })
+        );
+      }
+    }
+
+    function goToReplyFloorIndex(nextIndex, { instant = false } = {}) {
+      if (!wallOpen || !replyOpen || replySlots.length === 0) return;
+      if (nextIndex < 0) {
+        triggerReplyOverscroll('top');
+        return;
+      }
+      if (nextIndex >= replySlots.length) {
+        triggerReplyOverscroll('bottom');
+        return;
+      }
+
+      const prevSlot = replySlots[replyActiveIndex];
+      const changed = nextIndex !== replyActiveIndex;
+
+      if (changed) {
+        hideOpenPopoversInBackdrop(backdrop, WALL_BACKDROP_SELECTOR);
+      }
+
+      if (changed && prevSlot) {
+        restoreBackgroundPosts({ syncFromBodyEl: prevSlot.bodyEl });
+        stashSlotIds(prevSlot, `__bb_r${prevSlot.index}_`);
+      }
+
+      replyActiveIndex = nextIndex;
+      clearReplyOverscrollFeedback();
+
+      if (instant) {
+        replyTrackEl.classList.add('bb-wall-no-anim');
+      } else {
+        replyTrackEl.classList.remove('bb-wall-no-anim');
+      }
+      replyTrackEl.style.transform = `translate3d(0, calc(${-replyActiveIndex} * (var(--bb-wall-card-h) + var(--bb-wall-gap))), 0)`;
+      if (instant) {
+        void replyTrackEl.offsetHeight;
+        replyTrackEl.classList.remove('bb-wall-no-anim');
+      }
+
+      replySlots.forEach((slot, idx) => {
+        const isActive = idx === replyActiveIndex;
+        slot.slotEl.classList.toggle('bb-wall-slot--active', isActive);
+        slot.cardEl.classList.toggle('bb-wall-card--active', isActive);
+        slot.cardEl.classList.toggle('bb-wall-card--prev', idx === replyActiveIndex - 1);
+        slot.cardEl.classList.toggle('bb-wall-card--next', idx === replyActiveIndex + 1);
+        slot.slotEl.setAttribute('aria-hidden', isActive ? 'false' : 'true');
+      });
+
+      const hasPrev = replyActiveIndex > 0;
+      const hasNext = replyActiveIndex < replySlots.length - 1;
+      replyPrevEdgeBtn.classList.toggle('bb-visible', hasPrev);
+      replyNextEdgeBtn.classList.toggle('bb-visible', hasNext);
+
+      activateReplyFloorSlot(replySlots[replyActiveIndex], replySessionId);
+    }
+
+    function renderReplyLoadingCard(title, openUrl) {
+      replySlots = [];
+      replyActiveIndex = 0;
+      replyTrackEl.classList.add('bb-wall-no-anim');
+      replyTrackEl.style.transform = 'translate3d(0, 0, 0)';
+      replyPrevEdgeBtn.classList.remove('bb-visible');
+      replyNextEdgeBtn.classList.remove('bb-visible');
+      clearReplyOverscrollFeedback();
+
+      replyTrackEl.innerHTML = `
+        <div class="bb-notice-wall-slot bb-reply-wall-slot">
+          <div class="bb-notice-dialog-card bb-wall-card bb-reply-floor-card bb-wall-card--active">
+            <div class="bb-notice-dialog-header">
+              <div class="bb-notice-dialog-title"></div>
+              <div class="bb-notice-dialog-actions">
+                <a class="bb-notice-dialog-ext" target="_blank" rel="noopener">查看全文 ↗</a>
+                <button type="button" class="bb-modal-close" title="關閉 (Esc)" aria-label="關閉">✕</button>
+              </div>
+            </div>
+            <div class="bb-notice-dialog-body">${buildSplitSkeletonHTML()}</div>
+          </div>
+        </div>
+      `;
+
+      const titleEl = replyTrackEl.querySelector('.bb-notice-dialog-title');
+      titleEl.textContent = title || '載入最新回應中…';
+      titleEl.title = title || '';
+      const extEl = replyTrackEl.querySelector('.bb-notice-dialog-ext');
+      extEl.href = openUrl || ALL_NOTICES_URL;
+      replyTrackEl.querySelector('.bb-modal-close')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeWall();
+      });
+    }
+
+    function renderReplyErrorCard(title, openUrl, message) {
+      replySlots = [];
+      replyActiveIndex = 0;
+      replyTrackEl.classList.add('bb-wall-no-anim');
+      replyTrackEl.style.transform = 'translate3d(0, 0, 0)';
+      replyPrevEdgeBtn.classList.remove('bb-visible');
+      replyNextEdgeBtn.classList.remove('bb-visible');
+      clearReplyOverscrollFeedback();
+
+      replyTrackEl.innerHTML = `
+        <div class="bb-notice-wall-slot bb-reply-wall-slot">
+          <div class="bb-notice-dialog-card bb-wall-card bb-reply-floor-card bb-wall-card--active">
+            <div class="bb-notice-dialog-header">
+              <div class="bb-notice-dialog-title"></div>
+              <div class="bb-notice-dialog-actions">
+                <a class="bb-notice-dialog-ext" target="_blank" rel="noopener">查看全文 ↗</a>
+                <button type="button" class="bb-modal-close" title="關閉 (Esc)" aria-label="關閉">✕</button>
+              </div>
+            </div>
+            <div class="bb-notice-dialog-body">
+              <div class="bb-notice-dialog-loading"></div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const titleEl = replyTrackEl.querySelector('.bb-notice-dialog-title');
+      titleEl.textContent = title || '最新回應';
+      titleEl.title = title || '';
+      const extEl = replyTrackEl.querySelector('.bb-notice-dialog-ext');
+      extEl.href = openUrl || ALL_NOTICES_URL;
+      replyTrackEl.querySelector('.bb-notice-dialog-loading').textContent =
+        message || '找不到對應的文章樓層，請點右上角「查看全文 ↗」查看。';
+      replyTrackEl.querySelector('.bb-modal-close')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeWall();
+      });
+    }
+
+    function renderReplyFloorCards(posts, doc, item, rSessionId) {
+      if (rSessionId !== replySessionId || !replyOpen) return;
+
+      const coAssets = extractCoAssetUrls(doc);
+      const thread = S.readThreadSource(doc, item.fetchUrl);
+      const resolvedTitle =
+        posts[0]?.querySelector('.c-post__header__title')?.textContent?.trim() ||
+        item.threadTitle ||
+        item.fallbackTitle ||
+        '最新回應';
+      const openUrl = item.openUrl || item.fetchUrl;
+      const initialIdx = computeInitialReplyFloorIndex(posts, wallOwner || S.resolveMyUserId());
+
+      replySlots = [];
+      replyActiveIndex = 0;
+      replyTrackEl.innerHTML = '';
+
+      const frag = document.createDocumentFragment();
+      posts.forEach((post, idx) => {
+        const slotEl = document.createElement('div');
+        slotEl.className = 'bb-notice-wall-slot bb-reply-wall-slot';
+        slotEl.dataset.bbReplySlot = String(idx);
+
+        const cardEl = document.createElement('div');
+        cardEl.className = 'bb-notice-dialog-card bb-wall-card bb-reply-floor-card';
+        cardEl.innerHTML = `
+          <div class="bb-notice-dialog-header">
+            <div class="bb-notice-dialog-title"></div>
+            <div class="bb-notice-dialog-actions">
+              <a class="bb-notice-dialog-ext" target="_blank" rel="noopener">查看全文 ↗</a>
+              <button type="button" class="bb-modal-close" title="關閉 (Esc)" aria-label="關閉">✕</button>
+            </div>
+          </div>
+          <div class="bb-notice-dialog-body"></div>
+          <button type="button" class="bb-wall-peek-cover" aria-label="切換至此樓層卡片"></button>
+        `;
+
+        const titleEl = cardEl.querySelector('.bb-notice-dialog-title');
+        titleEl.textContent = resolvedTitle;
+        titleEl.title = resolvedTitle;
+
+        const extLinkEl = cardEl.querySelector('.bb-notice-dialog-ext');
+        extLinkEl.href = openUrl;
+
+        const closeBtn = cardEl.querySelector('.bb-modal-close');
+        const peekCover = cardEl.querySelector('.bb-wall-peek-cover');
+        const bodyEl = cardEl.querySelector('.bb-notice-dialog-body');
+
+        closeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          closeWall();
+        });
+        peekCover.addEventListener('click', (e) => {
+          e.stopPropagation();
+          goToReplyFloorIndex(idx);
+        });
+
+        const imported = document.importNode(post, true);
+        S.previewThreads.set(imported, thread);
+        imported.querySelectorAll('img.lazyload[data-src], iframe.lazyload[data-src]').forEach((el) => {
+          el.src = el.getAttribute('data-src');
+          el.classList.remove('lazyload');
+          el.classList.add('lazyloaded');
+        });
+        renderTwitterPost(imported, {
+          layout: 'split',
+          fallbackFloorHref: openUrl,
+          openInNewTab: true
+        });
+        bodyEl.appendChild(imported);
+
+        slotEl.appendChild(cardEl);
+        frag.appendChild(slotEl);
+
+        const slotObj = {
+          index: idx,
+          slotEl,
+          cardEl,
+          bodyEl,
+          postIds: imported.id ? [imported.id] : [],
+          stashedIds: [],
+          stashedSnbs: [],
+          idsStashed: false,
+          hydrated: false,
+          coAssets
+        };
+        stashSlotIds(slotObj, `__bb_r${idx}_`);
+        replySlots.push(slotObj);
+      });
+
+      replyTrackEl.appendChild(frag);
+      goToReplyFloorIndex(initialIdx, { instant: true });
+    }
+
+    async function openReplyPane(item, { standalone = false } = {}) {
+      if (!item?.fetchUrl) return;
+      refreshWallOwner();
+
+      if (replyCleanupTimer) {
+        clearTimeout(replyCleanupTimer);
+        replyCleanupTimer = null;
+      }
+
+      if (standalone) {
+        const singleDialogClose = document.querySelector(
+          '.bb-notice-dialog-backdrop.bb-open:not(.bb-notice-wall-backdrop) .bb-modal-close'
+        );
+        if (singleDialogClose) singleDialogClose.click();
+        if (wallOpen && !replyStandalone) {
+          closeWall();
+        }
+        wallOpen = true;
+        replyOpen = true;
+        replyStandalone = true;
+        pillBtn.classList.remove('bb-visible');
+        backdrop.classList.add('bb-wall-reply-no-anim', 'bb-open', 'bb-wall-reply-open', 'bb-wall-reply-standalone');
+        replyPaneEl.setAttribute('aria-hidden', 'false');
+        void backdrop.offsetWidth;
+        backdrop.classList.remove('bb-wall-reply-no-anim');
+      } else {
+        if (!wallOpen) return;
+        hideOpenPopoversInBackdrop(backdrop, WALL_BACKDROP_SELECTOR);
+        const activePrimary = slots[activeIndex];
+        if (activePrimary && activePrimary.state === 'loaded') {
+          restoreBackgroundPosts({ syncFromBodyEl: activePrimary.bodyEl });
+          stashSlotIds(activePrimary);
+        }
+        replyOpen = true;
+        replyStandalone = false;
+        backdrop.classList.remove('bb-wall-reply-standalone');
+        backdrop.classList.add('bb-wall-reply-open');
+        replyPaneEl.setAttribute('aria-hidden', 'false');
+      }
+
+      const rSessionId = ++replySessionId;
+      const openUrl = item.openUrl || item.fetchUrl;
+      const title = item.threadTitle || item.fallbackTitle || '最新回應';
+      renderReplyLoadingCard(title, openUrl);
+
+      try {
+        const res = await fetch(item.fetchUrl, { credentials: 'include' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const html = await res.text();
+        if (rSessionId !== replySessionId || !replyOpen || !wallOpen) return;
+
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        ensureCoTemplatesFromDoc(doc);
+        const posts = Array.from(doc.querySelectorAll('section.c-section[id^="post_"]'));
+        if (posts.length === 0) {
+          renderReplyErrorCard(title, openUrl, '找不到對應的文章樓層，請點右上角「查看全文 ↗」查看。');
+          return;
+        }
+
+        renderReplyFloorCards(posts, doc, item, rSessionId);
+      } catch (err) {
+        if (rSessionId !== replySessionId || !replyOpen || !wallOpen) return;
+        renderReplyErrorCard(
+          title,
+          openUrl,
+          `載入失敗（${err?.message || '網路錯誤'}），請點右上角「查看全文 ↗」查看。`
+        );
+      }
+    }
+
+    function closeReplyPane({ instant = false } = {}) {
+      if (!replyOpen) return;
+      if (replyStandalone) {
+        closeWall();
+        return;
+      }
+
+      hideOpenPopoversInBackdrop(backdrop, WALL_BACKDROP_SELECTOR);
+      const activeReply = replySlots[replyActiveIndex];
+      if (activeReply) {
+        restoreBackgroundPosts({ syncFromBodyEl: activeReply.bodyEl });
+        stashSlotIds(activeReply, `__bb_r${activeReply.index}_`);
+      }
+
+      replySessionId++;
+      replyOpen = false;
+      replyPrevEdgeBtn.classList.remove('bb-visible');
+      replyNextEdgeBtn.classList.remove('bb-visible');
+      clearReplyOverscrollFeedback();
+      replyPaneEl.setAttribute('aria-hidden', 'true');
+      backdrop.classList.remove('bb-wall-reply-open');
+
+      const clearDom = () => {
+        if (replyOpen) return;
+        replyTrackEl.innerHTML = '';
+        replySlots = [];
+        replyActiveIndex = 0;
+        replyCleanupTimer = null;
+      };
+      if (replyCleanupTimer) {
+        clearTimeout(replyCleanupTimer);
+        replyCleanupTimer = null;
+      }
+      if (instant) {
+        clearDom();
+      } else {
+        replyCleanupTimer = setTimeout(clearDom, 360);
+      }
+
+      const activePrimary = slots[activeIndex];
+      if (activePrimary && activePrimary.state === 'loaded' && wallOpen) {
+        activateLoadedSlot(activePrimary, wallSessionId);
       }
     }
 
@@ -1841,8 +2454,8 @@
       `;
       const textEl = bar.querySelector('.bb-wall-other-notice-text');
       textEl.textContent = hasNewSingleFloor
-        ? `另有 ${otherNewCount} 則其他類型未讀通知（如文章新回應／站內信）`
-        : `本次未讀通知為其他類型（共 ${otherNewCount} 則，如文章新回應／站內信），以下顯示最近單樓通知`;
+        ? `另有 ${otherNewCount} 則其他類型未讀通知（如站內信／系統通知）`
+        : `本次未讀通知為其他類型（共 ${otherNewCount} 則，如站內信／系統通知），以下顯示最近通知`;
       bar.querySelector('.bb-wall-other-notice-close')?.addEventListener('click', (e) => {
         e.stopPropagation();
         bar.remove();
@@ -1864,8 +2477,9 @@
         slotEl.className = 'bb-notice-wall-slot';
         slotEl.dataset.bbWallSlot = String(idx);
 
+        const isForumReply = item.kind === 'forum-reply';
         const cardEl = document.createElement('div');
-        cardEl.className = 'bb-notice-dialog-card bb-wall-card';
+        cardEl.className = `bb-notice-dialog-card bb-wall-card${isForumReply ? ' bb-wall-card--reply-entry' : ''}`;
         cardEl.innerHTML = `
           <div class="bb-notice-dialog-header">
             <div class="bb-wall-header-main">
@@ -1873,11 +2487,11 @@
             </div>
             <div class="bb-notice-dialog-actions">
               <span class="bb-wall-header-counter">${idx + 1} / ${total}</span>
-              <a class="bb-notice-dialog-ext" target="_blank" rel="noopener">新分頁開啟 ↗</a>
+              <a class="bb-notice-dialog-ext" target="_blank" rel="noopener">${isForumReply ? '查看全文 ↗' : '新分頁開啟 ↗'}</a>
               <button type="button" class="bb-modal-close" title="關閉 (Esc)" aria-label="關閉">✕</button>
             </div>
           </div>
-          <div class="bb-notice-dialog-body">${buildSplitSkeletonHTML()}</div>
+          <div class="bb-notice-dialog-body${isForumReply ? ' bb-wall-reply-entry-body' : ''}">${isForumReply ? '' : buildSplitSkeletonHTML()}</div>
           <button type="button" class="bb-wall-peek-cover" aria-label="切換至此通知卡片"></button>
         `;
 
@@ -1890,8 +2504,8 @@
         headerMainEl.appendChild(buildHeaderTagsEl(item, idx));
 
         const titleEl = cardEl.querySelector('.bb-notice-dialog-title');
-        titleEl.textContent = item.fallbackTitle;
-        titleEl.title = item.fallbackTitle;
+        titleEl.textContent = isForumReply ? (item.threadTitle || item.fallbackTitle) : item.fallbackTitle;
+        titleEl.title = titleEl.textContent;
 
         const extLinkEl = cardEl.querySelector('.bb-notice-dialog-ext');
         extLinkEl.href = item.openUrl;
@@ -1899,6 +2513,42 @@
         const closeBtn = cardEl.querySelector('.bb-modal-close');
         const peekCover = cardEl.querySelector('.bb-wall-peek-cover');
         const bodyEl = cardEl.querySelector('.bb-notice-dialog-body');
+
+        if (isForumReply) {
+          const entryBox = document.createElement('div');
+          entryBox.className = 'bb-wall-reply-entry-box';
+          entryBox.innerHTML = `
+            <div class="bb-wall-reply-entry-icon" aria-hidden="true">${REPLY_THREAD_SVG_HTML}</div>
+            <div class="bb-wall-reply-entry-meta">
+              <span class="bb-wall-reply-entry-badge">最新回應通知</span>
+              ${item.latestDate ? '<span class="bb-wall-reply-entry-time"></span>' : ''}
+            </div>
+            <h3 class="bb-wall-reply-entry-title"></h3>
+            <p class="bb-wall-reply-entry-desc">這則通知是文章最新回應，點選展開載入最後一頁樓層卡片</p>
+            <div class="bb-wall-reply-entry-actions">
+              <button type="button" class="bb-wall-reply-open-btn">點選觀看 →</button>
+              <a class="bb-wall-reply-ext-btn" target="_blank" rel="noopener">查看全文 ↗</a>
+            </div>
+          `;
+          const entryTimeEl = entryBox.querySelector('.bb-wall-reply-entry-time');
+          if (entryTimeEl) entryTimeEl.textContent = item.latestDate;
+          entryBox.querySelector('.bb-wall-reply-entry-title').textContent = item.threadTitle || item.fallbackTitle;
+          const entryExtLink = entryBox.querySelector('.bb-wall-reply-ext-btn');
+          entryExtLink.href = item.openUrl;
+          entryExtLink.addEventListener('click', (e) => {
+            e.stopPropagation();
+          });
+          entryBox.querySelector('.bb-wall-reply-open-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            void openReplyPane(item, { standalone: false });
+          });
+          entryBox.addEventListener('click', (e) => {
+            if (e.target.closest('a')) return;
+            e.stopPropagation();
+            void openReplyPane(item, { standalone: false });
+          });
+          bodyEl.appendChild(entryBox);
+        }
 
         closeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -1910,6 +2560,25 @@
         });
 
         slotEl.appendChild(cardEl);
+
+        if (isForumReply) {
+          const rightTabBtn = document.createElement('button');
+          rightTabBtn.type = 'button';
+          rightTabBtn.className = 'bb-wall-reply-right-tab';
+          rightTabBtn.title = '展開最新回應樓層預覽';
+          rightTabBtn.setAttribute('aria-label', '展開最新回應樓層預覽');
+          rightTabBtn.innerHTML = `
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          `;
+          rightTabBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            void openReplyPane(item, { standalone: false });
+          });
+          slotEl.appendChild(rightTabBtn);
+        }
+
         frag.appendChild(slotEl);
 
         slots.push({
@@ -1919,7 +2588,7 @@
           cardEl,
           titleEl,
           bodyEl,
-          state: 'idle',
+          state: isForumReply ? 'ready-entry' : 'idle',
           postIds: [],
           stashedIds: [],
           stashedSnbs: [],
@@ -2016,20 +2685,37 @@
     function closeWall() {
       if (!wallOpen) return;
       hideOpenPopoversInBackdrop(backdrop, WALL_BACKDROP_SELECTOR);
+      const activeReply = replyOpen ? replySlots[replyActiveIndex] : null;
       const activeSlot = slots[activeIndex];
       restoreBackgroundPosts({
-        syncFromBodyEl: activeSlot && activeSlot.state === 'loaded' ? activeSlot.bodyEl : null
+        syncFromBodyEl: activeReply
+          ? activeReply.bodyEl
+          : (activeSlot && activeSlot.state === 'loaded' ? activeSlot.bodyEl : null)
       });
+      if (replyCleanupTimer) {
+        clearTimeout(replyCleanupTimer);
+        replyCleanupTimer = null;
+      }
       wallSessionId++;
+      replySessionId++;
       wallOpen = false;
-      backdrop.classList.remove('bb-open');
+      replyOpen = false;
+      replyStandalone = false;
+      backdrop.classList.remove('bb-open', 'bb-wall-reply-open', 'bb-wall-reply-standalone');
+      replyPaneEl.setAttribute('aria-hidden', 'true');
       prevEdgeBtn.classList.remove('bb-visible', 'bb-wall-edge-btn--old');
       nextEdgeBtn.classList.remove('bb-visible', 'bb-wall-edge-btn--old');
+      replyPrevEdgeBtn.classList.remove('bb-visible');
+      replyNextEdgeBtn.classList.remove('bb-visible');
       clearOverscrollFeedback();
+      clearReplyOverscrollFeedback();
       trackEl.innerHTML = '';
+      replyTrackEl.innerHTML = '';
       items = [];
       slots = [];
+      replySlots = [];
       activeIndex = 0;
+      replyActiveIndex = 0;
       syncPillVisibility();
     }
 
@@ -2042,6 +2728,12 @@
 
       const useCachedResume = wallOwner && !forceFetch && !hasFreshUnreadToFetch() && cachedWallItems.length > 0 && !cachedDismissed;
       const badgeState = readUnreadBadgeState();
+      if (replyOpen) {
+        closeReplyPane({ instant: true });
+      }
+      replyStandalone = false;
+      backdrop.classList.remove('bb-wall-reply-open', 'bb-wall-reply-standalone');
+      replyPaneEl.setAttribute('aria-hidden', 'true');
       const sessionId = ++wallSessionId;
       wallOpen = true;
       pillBtn.classList.remove('bb-visible');
@@ -2097,8 +2789,8 @@
 
         renderStatusCard({
           title: '未讀通知動態牆',
-          message: '目前沒有可預覽的單樓留言／推文通知',
-          subtext: '其他類型通知（如文章新回應、投票結束、站內信或登入紀錄）可前往巴哈通知中心查看。'
+          message: '目前沒有可預覽的留言／回應／推文通知',
+          subtext: '其他類型通知（如投票結束、站內信或登入紀錄）可前往巴哈通知中心查看。'
         });
       } catch (err) {
         if (sessionId !== wallSessionId || !wallOpen) return;
@@ -2146,7 +2838,9 @@
     });
 
     function classifyBackdropZone(clientX, clientY) {
-      const activeCard = slots[activeIndex]?.cardEl || trackEl.querySelector('.bb-wall-card--active');
+      const activeCard = replyOpen
+        ? (replySlots[replyActiveIndex]?.cardEl || replyTrackEl.querySelector('.bb-wall-card--active'))
+        : (slots[activeIndex]?.cardEl || trackEl.querySelector('.bb-wall-card--active'));
       if (!activeCard) return 'side';
       const rect = activeCard.getBoundingClientRect();
       if (clientX < rect.left || clientX > rect.right) return 'side';
@@ -2199,7 +2893,20 @@
       }
       const endZone = classifyBackdropZone(e.clientX, e.clientY);
       if (startZone === 'side' && endZone === 'side') {
-        closeWall();
+        if (replyOpen && !replyStandalone) {
+          closeReplyPane();
+        } else {
+          closeWall();
+        }
+        return;
+      }
+      if (replyOpen) {
+        if (replySlots.length === 0) return;
+        if (startZone === 'top' && endZone === 'top') {
+          goToReplyFloorIndex(replyActiveIndex - 1);
+        } else if (startZone === 'bottom' && endZone === 'bottom') {
+          goToReplyFloorIndex(replyActiveIndex + 1);
+        }
         return;
       }
       if (slots.length === 0) return;
@@ -2213,7 +2920,9 @@
     backdrop.addEventListener(
       'wheel',
       (e) => {
-        if (!wallOpen || slots.length === 0) return;
+        if (!wallOpen) return;
+        const activeLen = replyOpen ? replySlots.length : slots.length;
+        if (activeLen === 0) return;
         if (eventHitsSelector(e, '.bb-wall-card--active, [data-tippy-root], .tippy-box, .baha_gif, .add-gif_box')) {
           return;
         }
@@ -2225,6 +2934,14 @@
         const now = Date.now();
         if (now - lastWheelSwitchAt < 260) return;
         lastWheelSwitchAt = now;
+        if (replyOpen) {
+          if (e.deltaY > 0) {
+            goToReplyFloorIndex(replyActiveIndex + 1);
+          } else {
+            goToReplyFloorIndex(replyActiveIndex - 1);
+          }
+          return;
+        }
         if (e.deltaY > 0) {
           goToIndex(activeIndex + 1);
         } else {
@@ -2244,24 +2961,53 @@
           return;
         }
         e.preventDefault();
-        closeWall();
+        if (replyOpen && !replyStandalone) {
+          closeReplyPane();
+        } else {
+          closeWall();
+        }
         return;
       }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        const activeEl = document.activeElement;
-        if (
-          activeEl &&
-          (activeEl.tagName === 'TEXTAREA' ||
-            activeEl.tagName === 'INPUT' ||
-            activeEl.isContentEditable)
-        ) {
-          return;
+      const activeEl = document.activeElement;
+      const isEditing =
+        activeEl &&
+        (activeEl.tagName === 'TEXTAREA' ||
+          activeEl.tagName === 'INPUT' ||
+          activeEl.isContentEditable);
+      if (isEditing) return;
+
+      if (e.key === 'ArrowLeft' && replyOpen && !replyStandalone) {
+        e.preventDefault();
+        closeReplyPane();
+        return;
+      }
+
+      if (e.key === 'ArrowRight' && !replyOpen) {
+        const curSlot = slots[activeIndex];
+        if (curSlot?.item?.kind === 'forum-reply') {
+          e.preventDefault();
+          void openReplyPane(curSlot.item, { standalone: false });
         }
-        if (slots.length > 0) {
+        return;
+      }
+
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (replyOpen) {
+          if (replySlots.length > 0) {
+            e.preventDefault();
+            goToReplyFloorIndex(e.key === 'ArrowDown' ? replyActiveIndex + 1 : replyActiveIndex - 1);
+          }
+        } else if (slots.length > 0) {
           e.preventDefault();
           goToIndex(e.key === 'ArrowDown' ? activeIndex + 1 : activeIndex - 1);
         }
       }
+    });
+
+    window.addEventListener('bb:open-reply-wall', (e) => {
+      const detail = e?.detail;
+      if (!detail || !detail.fetchUrl) return;
+      void openReplyPane(detail, { standalone: true });
     });
   }
 
