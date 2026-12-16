@@ -161,6 +161,8 @@ export default async function run({ cdp, evalJs, realKey, screenshot, sleep }) {
       const counters = card?.querySelectorAll('.bb-wall-header-counter').length || 0;
       const floorText = card?.querySelector('.bb-x-floor')?.textContent?.trim() || '';
       const headerBg = card ? getComputedStyle(card.querySelector('.bb-notice-dialog-header')).backgroundColor : '';
+      const cardRect = card ? card.getBoundingClientRect() : null;
+      const paneRect = document.querySelector('.bb-wall-reply-pane')?.getBoundingClientRect() || null;
       const prevBtnVis = document.querySelector('.bb-reply-edge-btn--prev')?.classList.contains('bb-visible') || false;
       const nextBtnVis = document.querySelector('.bb-reply-edge-btn--next')?.classList.contains('bb-visible') || false;
       return {
@@ -177,6 +179,8 @@ export default async function run({ cdp, evalJs, realKey, screenshot, sleep }) {
         counters,
         floorText,
         headerBg,
+        cardCenterDeltaPx: cardRect ? Math.abs((cardRect.left + cardRect.right) / 2 - document.documentElement.clientWidth / 2) : 999,
+        paneLeftPx: paneRect ? Math.round(paneRect.left) : -1,
         prevBtnVis,
         nextBtnVis
       };
@@ -191,6 +195,22 @@ export default async function run({ cdp, evalJs, realKey, screenshot, sleep }) {
   assert(replyReady.counters === 0, 'Reply floor card header has NO X/N counter', replyReady);
   assert(replyReady.extText === '查看全文 ↗' && replyReady.extTarget === '_blank', 'Action link says 查看全文 ↗ and opens in new tab', replyReady);
   assert(replyReady.headerBg === 'rgb(234, 243, 255)', 'Light-theme reply floor header uses Scheme A soft blue (#eaf3ff)', replyReady);
+  assert(replyReady.paneLeftPx === 0 && replyReady.cardCenterDeltaPx <= 1, 'Reply floor card stays identically centered in viewport (not shifted right)', replyReady);
+  // Also verify centering remains identical in non-standalone (dual-pane) mode
+  const dualCenter = await evalJs(`(() => {
+    const bd = document.querySelector('.bb-notice-wall-backdrop');
+    bd.classList.remove('bb-wall-reply-standalone');
+    const pane = document.querySelector('.bb-wall-reply-pane');
+    const card = document.querySelector('.bb-reply-wall-slot.bb-wall-slot--active .bb-reply-floor-card');
+    const pRect = pane.getBoundingClientRect();
+    const cRect = card.getBoundingClientRect();
+    bd.classList.add('bb-wall-reply-standalone');
+    return {
+      paneLeft: Math.round(pRect.left),
+      cardCenterDelta: Math.abs((cRect.left + cRect.right) / 2 - document.documentElement.clientWidth / 2)
+    };
+  })()`);
+  assert(dualCenter.paneLeft === 0 && dualCenter.cardCenterDelta <= 1, 'Reply floor card stays centered in dual-pane mode too', dualCenter);
   assert(replyReady.prevBtnVis && !replyReady.nextBtnVis, 'Prev floor pill visible, next floor pill hidden on last floor', replyReady);
 
   await screenshot('harness/.artifacts/v093-reply-standalone-light.png');

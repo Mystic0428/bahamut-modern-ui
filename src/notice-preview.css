@@ -1480,16 +1480,10 @@ html[data-theme="dark"] .bb-unread-wall-pill:not(.bb-unread-wall-pill--recent) {
   --bb-wall-card-h: min(84vh, 800px, calc(100vh - 48px));
   --bb-wall-gap: 18px;
   --bb-wall-peek-left: 60px;
-  --bb-wall-pane-gap: 18px;
-  --bb-reply-card-w: min(1180px, calc(100vw - var(--bb-wall-peek-left) - var(--bb-wall-pane-gap) - 24px));
   padding: 0;
   overflow: clip;
   align-items: stretch;
   justify-content: stretch;
-}
-
-.bb-notice-wall-backdrop.bb-wall-reply-standalone {
-  --bb-reply-card-w: var(--bb-wall-card-w);
 }
 
 .bb-notice-wall-stage {
@@ -1590,13 +1584,10 @@ html[data-theme="dark"] .bb-wall-left-peek-pill {
   filter: brightness(1.1);
 }
 
-/* Right Slide-In Reply Floor Carousel Pane */
+/* Right Slide-In Reply Floor Carousel Pane (stays identically centered with primary wall) */
 .bb-wall-reply-pane {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: calc(var(--bb-wall-peek-left) + var(--bb-wall-pane-gap));
+  inset: 0;
   z-index: 15;
   overflow: clip;
   opacity: 0;
@@ -1608,10 +1599,6 @@ html[data-theme="dark"] .bb-wall-left-peek-pill {
     transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.24s ease,
     visibility 0.24s ease;
-}
-
-.bb-notice-wall-backdrop.bb-wall-reply-standalone .bb-wall-reply-pane {
-  left: 0;
 }
 
 .bb-notice-wall-backdrop.bb-wall-reply-open .bb-wall-reply-pane {
@@ -1652,10 +1639,6 @@ html[data-theme="dark"] .bb-wall-left-peek-pill {
   justify-content: center;
   width: var(--bb-wall-card-w);
   height: var(--bb-wall-card-h);
-}
-
-.bb-reply-wall-slot {
-  width: var(--bb-reply-card-w);
 }
 
 .bb-wall-card {
