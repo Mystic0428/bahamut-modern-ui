@@ -1531,7 +1531,7 @@
     const cMenu = fixedHeader.querySelector('.c-menu');
 
     function updateSwap() {
-      const scrolledPastTop = window.scrollY >= 44;
+      const scrolledPastTop = window.scrollY > 0;
       fixedHeader.classList.toggle('bb-show', scrolledPastTop);
       if (cMenu) {
         cMenu.classList.toggle('is-scroll', scrolledPastTop);
