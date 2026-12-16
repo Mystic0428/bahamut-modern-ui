@@ -2548,6 +2548,22 @@
             void openReplyPane(item, { standalone: false });
           });
           bodyEl.appendChild(entryBox);
+
+          const rightTriggerBtn = document.createElement('button');
+          rightTriggerBtn.type = 'button';
+          rightTriggerBtn.className = 'bb-wall-reply-right-trigger';
+          rightTriggerBtn.title = '展開最新回應樓層預覽';
+          rightTriggerBtn.setAttribute('aria-label', '展開最新回應樓層預覽');
+          rightTriggerBtn.innerHTML = `
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          `;
+          rightTriggerBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            void openReplyPane(item, { standalone: false });
+          });
+          bodyEl.appendChild(rightTriggerBtn);
         }
 
         closeBtn.addEventListener('click', (e) => {
@@ -2874,7 +2890,11 @@
       }
       const endZone = classifyBackdropZone(e.clientX, e.clientY);
       if (startZone === 'side' && endZone === 'side') {
-        closeWall();
+        if (replyOpen && !replyStandalone) {
+          closeReplyPane();
+        } else {
+          closeWall();
+        }
         return;
       }
       if (replyOpen) {

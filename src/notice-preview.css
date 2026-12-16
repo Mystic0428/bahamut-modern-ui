@@ -1505,6 +1505,7 @@ html[data-theme="dark"] .bb-unread-wall-pill:not(.bb-unread-wall-pill--recent) {
   width: 100%;
   height: 100%;
   overflow: clip;
+  transform: translate3d(0, 0, 0);
   will-change: transform, opacity;
   transition:
     transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
@@ -2195,13 +2196,85 @@ html[data-theme="dark"] .bb-wall-status-btn--primary:hover {
   filter: brightness(1.1);
 }
 
+/* ForumReply Floor Card Distinct Header (Scheme A: Subtle Deep Navy Blue) */
+.bb-reply-floor-card .bb-notice-dialog-header {
+  background: #eaf3ff;
+  border-bottom-color: rgba(37, 99, 235, 0.18);
+}
+
+.bb-reply-floor-card .bb-notice-dialog-title {
+  color: #132a46;
+}
+
+html[data-theme="dark"] .bb-reply-floor-card .bb-notice-dialog-header {
+  background: #172638;
+  border-bottom-color: rgba(96, 165, 250, 0.24);
+}
+
+html[data-theme="dark"] .bb-reply-floor-card .bb-notice-dialog-title {
+  color: #eff6ff;
+}
+
 /* ForumReply Launcher Card Inside Primary Notification Wall */
 .bb-wall-reply-entry-body {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 36px 32px;
+  padding: 36px 76px;
   background: linear-gradient(180deg, rgba(17, 126, 150, 0.04) 0%, rgba(17, 126, 150, 0.01) 100%);
+}
+
+/* Right-Edge Quick-Open Chevron Handle (>) on ForumReply Entry Card */
+.bb-wall-reply-right-trigger {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-left: 1px solid rgba(17, 126, 150, 0.14);
+  padding: 0;
+  background: rgba(17, 126, 150, 0.05);
+  color: #117e96;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.bb-wall-reply-right-trigger:hover {
+  background: rgba(17, 126, 150, 0.15);
+  border-left-color: rgba(17, 126, 150, 0.34);
+  color: #0b5e70;
+}
+
+html[data-theme="dark"] .bb-wall-reply-right-trigger {
+  border-left-color: rgba(50, 184, 198, 0.16);
+  background: rgba(50, 184, 198, 0.07);
+  color: #5cd4e2;
+}
+
+html[data-theme="dark"] .bb-wall-reply-right-trigger:hover {
+  background: rgba(50, 184, 198, 0.19);
+  border-left-color: rgba(50, 184, 198, 0.42);
+  color: #a5f3fc;
+}
+
+.bb-wall-reply-right-trigger svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+  transition: transform 0.16s ease;
+}
+
+.bb-wall-reply-right-trigger:hover svg {
+  transform: translateX(3px);
+}
+
+.bb-wall-reply-right-trigger:active svg {
+  transform: translateX(1px) scale(0.95);
 }
 
 html[data-theme="dark"] .bb-wall-reply-entry-body {

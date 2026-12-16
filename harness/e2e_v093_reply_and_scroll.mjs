@@ -160,6 +160,7 @@ export default async function run({ cdp, evalJs, realKey, screenshot, sleep }) {
       const tags = card?.querySelectorAll('.bb-wall-header-tags, .bb-wall-header-tag').length || 0;
       const counters = card?.querySelectorAll('.bb-wall-header-counter').length || 0;
       const floorText = card?.querySelector('.bb-x-floor')?.textContent?.trim() || '';
+      const headerBg = card ? getComputedStyle(card.querySelector('.bb-notice-dialog-header')).backgroundColor : '';
       const prevBtnVis = document.querySelector('.bb-reply-edge-btn--prev')?.classList.contains('bb-visible') || false;
       const nextBtnVis = document.querySelector('.bb-reply-edge-btn--next')?.classList.contains('bb-visible') || false;
       return {
@@ -175,6 +176,7 @@ export default async function run({ cdp, evalJs, realKey, screenshot, sleep }) {
         tags,
         counters,
         floorText,
+        headerBg,
         prevBtnVis,
         nextBtnVis
       };
@@ -188,6 +190,7 @@ export default async function run({ cdp, evalJs, realKey, screenshot, sleep }) {
   assert(replyReady.tags === 0, 'Reply floor card header has NO notification tag badges', replyReady);
   assert(replyReady.counters === 0, 'Reply floor card header has NO X/N counter', replyReady);
   assert(replyReady.extText === '查看全文 ↗' && replyReady.extTarget === '_blank', 'Action link says 查看全文 ↗ and opens in new tab', replyReady);
+  assert(replyReady.headerBg === 'rgb(234, 243, 255)', 'Light-theme reply floor header uses Scheme A soft blue (#eaf3ff)', replyReady);
   assert(replyReady.prevBtnVis && !replyReady.nextBtnVis, 'Prev floor pill visible, next floor pill hidden on last floor', replyReady);
 
   await screenshot('harness/.artifacts/v093-reply-standalone-light.png');
@@ -209,6 +212,11 @@ export default async function run({ cdp, evalJs, realKey, screenshot, sleep }) {
   // Dark theme visual screenshot while on middle floor (both prev & next peeks visible!)
   await evalJs(`document.documentElement.setAttribute('data-theme', 'dark')`);
   await sleep(120);
+  const darkHeaderBg = await evalJs(`(() => {
+    const hdr = document.querySelector('.bb-reply-wall-slot.bb-wall-slot--active .bb-reply-floor-card .bb-notice-dialog-header');
+    return hdr ? getComputedStyle(hdr).backgroundColor : '';
+  })()`);
+  assert(darkHeaderBg === 'rgb(23, 38, 56)', 'Dark-theme reply floor header uses Scheme A deep navy blue (#172638)', { darkHeaderBg });
   await screenshot('harness/.artifacts/v093-reply-standalone-dark.png');
   await evalJs(`document.documentElement.removeAttribute('data-theme')`);
 
