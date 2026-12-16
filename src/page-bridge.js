@@ -970,6 +970,97 @@
     } catch (_) {}
   });
 
+  const BAHA_IMG_HOSTS = /(?:^|\.)(?:bahamut\.com\.tw|gamer\.com\.tw)$/i;
+  function isSafeBahaImageUrl(value) {
+    if (typeof value !== 'string' || !/^https:\/\/[^\s"'<>[\]\\]+$/.test(value)) return false;
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && !url.username && !url.password && BAHA_IMG_HOSTS.test(url.hostname);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function escapeImgAttr(value) {
+    return String(value).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[c]));
+  }
+
+  function resolveMainWorldRte() {
+    const editorEl = document.getElementById('editor');
+    if (!editorEl || !window.bahaRte?.doc) return null;
+    const replyModal = editorEl.closest('.bb-reply-modal');
+    const visible = replyModal ? replyModal.classList.contains('bb-open') : true;
+    return { rte: window.bahaRte, editorEl, visible };
+  }
+
+  window.addEventListener('bb:img-rte-query', (event) => {
+    const requestId = event?.detail?.requestId;
+    if (!requestId) return;
+    const info = resolveMainWorldRte();
+    window.dispatchEvent(
+      new CustomEvent('bb:img-rte-response', {
+        detail: {
+          requestId,
+          available: Boolean(info),
+          visible: Boolean(info?.visible),
+          isPlainText: Boolean(info?.rte?.isPlainText)
+        }
+      })
+    );
+  });
+
+  window.addEventListener('bb:img-rte-insert', (event) => {
+    const requestId = event?.detail?.requestId;
+    const url = event?.detail?.url;
+    if (!requestId) return;
+
+    let ok = false;
+    try {
+      const info = resolveMainWorldRte();
+      if (info && isSafeBahaImageUrl(url)) {
+        const { rte, editorEl } = info;
+        const postTips = editorEl.closest('.c-quick-reply')?.querySelector('#postTips');
+        if (postTips && getComputedStyle(postTips).display !== 'none') {
+          postTips.style.display = 'none';
+        }
+        if (rte.isPlainText && rte.source) {
+          const src = rte.source;
+          src.focus();
+          src.setRangeText(`[img=${url}]\n`, src.selectionStart, src.selectionEnd, 'end');
+          src.dispatchEvent(new Event('input', { bubbles: true }));
+          ok = true;
+        } else if (rte.win && rte.doc?.body) {
+          rte.win.focus();
+          const selection = rte.win.getSelection();
+          if (selection && !selection.rangeCount) {
+            const range = rte.doc.createRange();
+            range.selectNodeContents(rte.doc.body);
+            range.collapse(false);
+            selection.addRange(range);
+          }
+          ok = Boolean(rte.doc.execCommand('insertHTML', false, `<img src="${escapeImgAttr(url)}"><br>`));
+        }
+        if (ok) {
+          try { window.Forum?.Editor?.detectThumbnail?.(); } catch (_) {}
+        }
+      }
+    } catch (_) {
+      ok = false;
+    }
+
+    window.dispatchEvent(
+      new CustomEvent('bb:img-rte-response', {
+        detail: { requestId, ok }
+      })
+    );
+  });
+
   if (isPostPage) {
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', initPageBridge, { once: true });

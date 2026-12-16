@@ -624,6 +624,7 @@
     const PILL_POS_STORAGE_KEY = 'bb_unread_wall_pill_pos_v1';
     const PILL_DRAG_THRESHOLD_PX = 5;
     let savedPillPos = null;
+    let pillPositionLoaded = false;
     let pillDragState = null;
     let suppressNextPillClick = false;
     let suppressPillClickTimer = null;
@@ -664,15 +665,15 @@
     }
 
     function applySavedPillPosition() {
-      if (!savedPillPos) {
-        pillBtn.style.left = '';
-        pillBtn.style.right = '';
-        pillBtn.style.top = '';
-        return;
-      }
       const width = pillBtn.offsetWidth || Math.round(pillBtn.getBoundingClientRect().width) || 160;
       const height = pillBtn.offsetHeight || Math.round(pillBtn.getBoundingClientRect().height) || 36;
       const { minLeft, maxLeft, minTop, maxTop, viewportW } = getPillViewportBounds(width, height);
+      if (!savedPillPos) {
+        pillBtn.style.left = '';
+        pillBtn.style.right = '';
+        pillBtn.style.top = minTop > 96 ? `${minTop}px` : '';
+        return;
+      }
       const rawLeft =
         savedPillPos.anchorX === 'right'
           ? viewportW - width - savedPillPos.offsetX
@@ -693,32 +694,49 @@
     }
 
     function loadPillPosition() {
+      let settled = false;
+      const finishLoad = (rawPos) => {
+        if (settled) return;
+        settled = true;
+        savedPillPos = normalizePillPos(rawPos);
+        pillPositionLoaded = true;
+        if (!pillDragState) {
+          syncPillVisibility();
+        }
+      };
+
       if (typeof chrome !== 'undefined' && chrome.storage?.local) {
         try {
           chrome.storage.local.get({ [PILL_POS_STORAGE_KEY]: null }, (res) => {
-            const nextPos = normalizePillPos(res?.[PILL_POS_STORAGE_KEY]);
-            savedPillPos = nextPos;
-            if (!pillDragState) {
-              applySavedPillPosition();
+            if (chrome.runtime?.lastError) {
+              finishLoad(null);
+              return;
             }
+            finishLoad(res?.[PILL_POS_STORAGE_KEY] ?? null);
           });
-        } catch (_) {}
+          return;
+        } catch (_) {
+          finishLoad(null);
+          return;
+        }
       }
+      finishLoad(null);
     }
 
     if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName === 'local' && Object.prototype.hasOwnProperty.call(changes, PILL_POS_STORAGE_KEY)) {
           savedPillPos = normalizePillPos(changes[PILL_POS_STORAGE_KEY].newValue);
+          pillPositionLoaded = true;
           if (!pillDragState) {
-            applySavedPillPosition();
+            syncPillVisibility();
           }
         }
       });
     }
 
     window.addEventListener('resize', () => {
-      if (!pillDragState && savedPillPos) {
+      if (pillPositionLoaded && !pillDragState) {
         applySavedPillPosition();
       }
     });
@@ -825,7 +843,6 @@
 
     pillBtn.addEventListener('pointerup', (e) => finishPillDrag(e, { cancelled: false }));
     pillBtn.addEventListener('pointercancel', (e) => finishPillDrag(e, { cancelled: true }));
-    loadPillPosition();
 
     // 2. Wall backdrop & stage
     const backdrop = document.createElement('div');
@@ -1023,6 +1040,21 @@
       return state.hasUnread && (consumedBadgeSignature === null || consumedBadgeSignature !== state.signature);
     }
 
+    function revealPillIfReady() {
+      if (wallOpen || !pillPositionLoaded) {
+        pillBtn.classList.remove('bb-visible');
+        return;
+      }
+      const wasVisible = pillBtn.classList.contains('bb-visible');
+      if (!pillDragState) {
+        applySavedPillPosition();
+      }
+      if (!wasVisible) {
+        void pillBtn.offsetWidth;
+      }
+      pillBtn.classList.add('bb-visible');
+    }
+
     function syncPillVisibility({ resetConsumed = false } = {}) {
       const state = readUnreadBadgeState();
       if (!state.hasUnread) {
@@ -1036,8 +1068,7 @@
         pillBtn.classList.remove('bb-unread-wall-pill--recent');
         pillTextEl.textContent = `有 ${state.countText} 則未讀通知`;
         pillBtn.setAttribute('aria-label', `開啟未讀通知動態牆（有 ${state.countText} 則未讀通知）`);
-        pillBtn.classList.toggle('bb-visible', !wallOpen);
-        if (savedPillPos && !pillDragState) applySavedPillPosition();
+        revealPillIfReady();
         return;
       }
 
@@ -1045,8 +1076,7 @@
         pillBtn.classList.add('bb-unread-wall-pill--recent');
         pillTextEl.textContent = `最近通知 (${cachedLastIndex + 1}/${cachedWallItems.length})`;
         pillBtn.setAttribute('aria-label', `重新開啟最近通知（第 ${cachedLastIndex + 1} / ${cachedWallItems.length} 則）`);
-        pillBtn.classList.toggle('bb-visible', !wallOpen);
-        if (savedPillPos && !pillDragState) applySavedPillPosition();
+        revealPillIfReady();
         return;
       }
 
@@ -1201,11 +1231,15 @@
     }
 
     try { sessionStorage.removeItem('bb_unread_wall_cache_v1'); } catch (_) {}
+    loadPillPosition();
     refreshWallOwner();
     if (!wallOwner && document.readyState === 'complete') loadWallCache();
     window.addEventListener('load', () => {
       refreshWallOwner();
       if (!wallOwner) loadWallCache();
+      if (pillPositionLoaded && !pillDragState) {
+        applySavedPillPosition();
+      }
     }, { once: true });
     window.addEventListener('pageshow', refreshWallOwner);
     window.addEventListener('focus', refreshWallOwner);

@@ -4,6 +4,25 @@
 
 ---
 
+## v0.9.3
+
+### 新增功能
+- **整合巴哈圖片快速上傳與上傳紀錄 Dialog**（重構自 `bahamut-image-uploader`）：
+  - 原生 MV3 擴充模組，動態註冊於 `https://forum.gamer.com.tw/*`，並受總開關與控制面板專屬開關控制。
+  - 在文章編輯框（含快速回覆彈窗與發文頁 `iframe#editor`）或留言框（`.reply-input textarea`）貼上圖片，或全畫面拖曳圖片，立即序列化上傳至巴哈圖床並插入編輯框；於編輯框外全域貼上則先顯示本機預覽確認 Dialog，支援續貼、單張移除與取消釋放預覽。
+  - 超過 `1920px` 自動縮圖（保留 GIF 動畫）、非支援格式自動轉 PNG、多張間隔上傳與自動重試；嚴格驗證 `event.isTrusted` 與巴哈網域 `https` 網址，並過濾 Excel／Word 複製附帶預覽圖以免誤判純文字貼上。
+  - 透過 `src/page-bridge.js`（`MAIN` world）安全橋接 `bahaRte` 插入與 `Forum.Editor.detectThumbnail()`，上傳紀錄以序列化防競態佇列儲存於 `chrome.storage.local`（上限 1,000 筆）。
+  - 取消注入巴哈頁面原生選單，改由擴充控制面板「圖片上傳」分頁開啟頁面級「圖片上傳紀錄」Dialog（支援亮／暗色主題、燈箱放大預覽、插入、複製網址、刪除、匯出 JSON、清除全部、防穿透捲動與 `Esc` 層級關閉）；非哈啦區分頁點擊時提供面板內備用紀錄視窗。
+- **擴充套件控制面板（Popup）分頁切換重構**：
+  - 將「啟用現代化介面」總開關與重新整理提示列置頂常駐，下方拆分為「一般設定」、「黑名單偵測」、「圖片上傳」三個緊湊分頁，消除面板過度拉長問題。
+  - 支援完整鍵盤無障礙切換（`role="tablist"` / `role="tab"` / `role="tabpanel"`、`ArrowLeft` / `ArrowRight` / `Home` / `End`）與上次停留分頁記憶，亮／暗色主題一致。
+
+### 體驗與版面穩定度（CLS）優化
+- **修正最近通知浮動按鈕初始位移閃現**：浮動按鈕預設保持隱藏（`opacity: 0; visibility: hidden`），改為等待 `chrome.storage.local` 儲存座標讀取完成（含錯誤／無權限 fallback）、更新文字樣式並透過 `applySavedPillPosition()` 完成安全定位與頂部避讓後才顯示，不再先於右上角預設位置閃現再跳動。
+- **大幅改善 `B.php` 看板列表載入跳動（CLS）**：新增僅套用於 `B.php`（`document_start`）的空間預留樣式，修正 `.global-container` 造成 `BODY` 向下 44px 塌陷位移、`#BH-menu-path` 40px 延遲撐開與右側欄 Now! 聊天室 560px（含收合狀態偵測）非同步撐開問題；實測 `B.php` CLS 由 `~0.12` 降至 `<0.001`（降幅 >99%），並於自動化驗證門檻恢復 `B.php` 嚴格 CLS 檢核。
+
+---
+
 ## v0.9.2
 
 ### 問題修復（Hotfix）

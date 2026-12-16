@@ -1,0 +1,33 @@
+/* =========================================================
+ * Better Baha - B.php Layout Stability (Zero-CLS Space Reservation)
+ * Strictly registered only on https://forum.gamer.com.tw/B.php*
+ * at document_start so C.php / Co.php and native B.php layout
+ * remain completely unaffected.
+ * ========================================================= */
+
+/* 1. Prevent .main-container's margin-top: 44px from collapsing up into <body>
+ *    during HTML streaming (eliminates BODY y: 0 -> 44 shift while keeping
+ *    position: sticky on #BH-menu-path working normally). */
+.global-container {
+  display: flow-root;
+}
+
+/* 2. Reserve exact 40px height for #BH-menu-path before jQuery BH_Menu_Render()
+ *    asynchronously inserts <ul class="BH-menuE"> (eliminates MAIN y: 44 -> 84 shift). */
+#BH-menu-path {
+  min-height: 40px;
+}
+
+/* 3. Reserve B-page Now! chatroom slot height in #BH-slave before
+ *    LiteTop.offlineChatroomInit() inserts .now_chatroom-container.is-bpage
+ *    (550px height + 10px margin-bottom = 560px). Selector automatically stops
+ *    matching the instant .now_chatroom-container is appended, preventing any
+ *    double spacing. */
+#BH-slave .now-b-title.has-now-chat:not(:has(+ .now_chatroom-container)) {
+  min-height: 560px;
+}
+
+/* Respect user's collapsed chatroom preference (FORUM_IM_<bsn> in localStorage) */
+html.bb-bpage-chat-collapsed #BH-slave .now-b-title.has-now-chat:not(:has(+ .now_chatroom-container)) {
+  min-height: 46px;
+}
