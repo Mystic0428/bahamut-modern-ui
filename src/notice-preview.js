@@ -706,13 +706,16 @@
       const pillLeft = Number.isFinite(left) ? left : maxLeft;
       const pillRight = pillLeft + width;
       let topObstacleBottom = 0;
-      for (const sel of ['.main-nav', '#BH-menu-path']) {
+      // `.c-fixed-header--scroll` is the sticky thread-title bar that replaces #BH-menu-path
+      // once the page is scrolled (same centered span, 44–84px).
+      for (const sel of ['.main-nav', '#BH-menu-path', '.c-fixed-header--scroll']) {
         const el = document.querySelector(sel);
         if (!el) continue;
         const cs = getComputedStyle(el);
         if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;
+        if (cs.visibility === 'hidden' || cs.display === 'none') continue;
         const r = el.getBoundingClientRect();
-        if (r.right <= pillLeft || r.left >= pillRight) continue;
+        if (r.width <= 0 || r.right <= pillLeft || r.left >= pillRight) continue;
         if (r.height > 0 && r.bottom > 0 && r.bottom <= 160) {
           topObstacleBottom = Math.max(topObstacleBottom, Math.round(r.bottom));
         }

@@ -61,16 +61,19 @@ export async function run(ctx) {
     const pill = document.querySelector('.bb-unread-wall-pill');
     const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; };
     const p = rect(pill), nav = rect(document.querySelector('.main-nav')), bar = rect(document.querySelector('#BH-menu-path'));
+    const titleEl = document.querySelector('.c-fixed-header--scroll');
+    const title = titleEl && getComputedStyle(titleEl).visibility !== 'hidden' ? rect(titleEl) : null;
     const hit = (a, b) => a && b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
     return {
       visible: pill ? getComputedStyle(pill).visibility === 'visible' : false,
-      pill: p, nav, bar,
+      pill: p, nav, bar, title,
+      overlapsTitle: Boolean(hit(p, title)),
       rightGap: p ? Math.round(document.documentElement.clientWidth - p.r) : null,
       overlapsNav: Boolean(hit(p, nav)), overlapsBar: Boolean(hit(p, bar))
     };
   })()`);
   const center = (g) => ({ x: Math.round((g.pill.l + g.pill.r) / 2), y: Math.round((g.pill.t + g.pill.b) / 2) });
-  const noOverlap = (g, label) => assert(!g.overlapsNav && !g.overlapsBar, `${label}: pill does not cover nav/bar (${JSON.stringify(g.pill)} bar=${JSON.stringify(g.bar)})`);
+  const noOverlap = (g, label) => assert(!g.overlapsNav && !g.overlapsBar && !g.overlapsTitle, `${label}: pill does not cover nav/bar/title bar (${JSON.stringify(g.pill)} bar=${JSON.stringify(g.bar)} title=${JSON.stringify(g.title)})`);
 
   // Start from a clean saved position.
   await evalJs(`(async () => { try { localStorage.clear(); } catch (_) {} return true; })()`);
@@ -120,11 +123,40 @@ export async function run(ctx) {
   assert(g.pill.t === g.bar.b + 8, `Dropped inside bar span sits below the bar (top=${g.pill.t}, bar.b=${g.bar.b})`);
   noOverlap(g, 'inside bar span');
 
-  // 3c. Left edge, top
-  c = center(g);
-  await dragMouse(c.x, c.y, 0, 0, 14);
+  // 3c. Scrolled (before any left-edge hover opens Bahamut's side drawer): the sticky thread-title bar (.c-fixed-header--scroll) takes over 44–84px
+  for (let i = 0; i < 8; i++) {
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 900, y: 500, deltaX: 0, deltaY: 400 });
+    await sleep(100);
+  }
+  await sleep(800);
   g = await geom();
-  assert(g.pill.l === 8 && g.pill.t === g.nav.b + 8, `Left edge drag-up reaches top (l=${g.pill.l}, t=${g.pill.t})`);
+  assert(g.title && g.title.b > g.nav.b, `Scrolled: thread-title bar visible below nav (${JSON.stringify(g.title)})`);
+  assert(g.visible, `Scrolled: pill still visible before drag (${JSON.stringify(g.pill)})`);
+  c = center(g);
+  const pressTarget = await evalJs(`(() => { const el = document.elementFromPoint(${c.x}, ${c.y}); return el?.closest('.bb-unread-wall-pill') ? true : [el?.tagName, String(el?.className).slice(0, 60)].join(' | '); })()`);
+  assert(pressTarget === true, `Pill is the topmost element under the drag start point (${pressTarget})`);
+  const titleMidX = Math.round((g.title.l + g.title.r) / 2);
+  await dragMouse(c.x, c.y, titleMidX, 0, 14);
+  g = await geom();
+  assert(g.pill.t === g.title.b + 8, `Scrolled drag into title span stops below the title bar (top=${g.pill.t}, title.b=${g.title.b})`);
+  noOverlap(g, 'scrolled inside title span');
+  c = center(g);
+  await dragMouse(c.x, c.y, 1919, 0, 14);
+  g = await geom();
+  assert(g.pill.l >= g.title.r && g.pill.t === g.nav.b + 8, `Scrolled, beside the title bar the pill rises to nav.b + 8 (l=${g.pill.l}, t=${g.pill.t})`);
+  noOverlap(g, 'scrolled beside title');
+
+  // Back to the top of the page for the remaining (unscrolled) checks.
+  await evalJs(`(window.scrollTo(0, 0), true)`);
+  await sleep(500);
+
+  // 3d. Left edge, top. Hovering the left edge opens Bahamut's native side drawer over the pill
+  // (it stays open), so this runs after the scrolled checks that need to press the pill.
+  c = center(g);
+  await dragMouse(c.x, c.y, 90, 60, 14);
+  g = await geom();
+  assert(g.pill.r <= g.bar.l && g.pill.t === g.nav.b + 8, `Left side drag-up reaches top beside the bar (l=${g.pill.l}, r=${g.pill.r}, t=${g.pill.t})`);
+  const leftSaved = g.pill.l;
   noOverlap(g, 'left edge top');
   await screenshot('harness/.artifacts/pill-bar-aware-1920-left.png');
 
@@ -141,7 +173,7 @@ export async function run(ctx) {
   await setWidth(1920);
   await sleep(400);
   g = await geom();
-  assert(g.pill.t === g.nav.b + 8 && g.pill.l === 8, `Back at 1920 the saved top position is restored (t=${g.pill.t})`);
+  assert(g.pill.t === g.nav.b + 8 && g.pill.l === leftSaved, `Back at 1920 the saved top position is restored (l=${g.pill.l}, t=${g.pill.t})`);
 
   return { ok: true, assertions };
 }
