@@ -108,14 +108,20 @@
       quickTool.appendChild(triggerBtn);
     }
 
-    // Add "看我的文" button right below "回文" (opens in new tab)
-    function buildMyPostsUrl(userId, jumpToLastFloor = true) {
+    // "看我的文" ⇄ "看全部" toggle right below "回文" (same-tab navigation, so browser Back works)
+    function readThreadIds() {
       const sp = new URLSearchParams(location.search);
-      const bsn = sp.get('bsn') || document.querySelector('form[name="frm"] input[name="bsn"]')?.value || '';
-      const snA = sp.get('snA') || document.querySelector('form[name="frm"] input[name="snA"]')?.value || '';
+      return {
+        bsn: sp.get('bsn') || document.querySelector('form[name="frm"] input[name="bsn"]')?.value || '',
+        snA: sp.get('snA') || document.querySelector('form[name="frm"] input[name="snA"]')?.value || '',
+        subbsn: sp.get('subbsn') || ''
+      };
+    }
+
+    function buildMyPostsUrl(userId, jumpToLastFloor = true) {
+      const { bsn, snA, subbsn } = readThreadIds();
       if (!bsn || !snA || !userId) return '';
       const params = new URLSearchParams({ bsn, snA });
-      const subbsn = sp.get('subbsn');
       if (subbsn) params.set('subbsn', subbsn);
       params.set('s_author', userId);
       if (jumpToLastFloor) {
@@ -125,43 +131,86 @@
       return `https://forum.gamer.com.tw/C.php?${params.toString()}`;
     }
 
+    // The post the user is reading: the first one crossing a "reading line" a quarter down the
+    // viewport (below the sticky nav), so a sliver peeking under the nav is not picked.
+    function findAnchorPostSn() {
+      const posts = document.querySelectorAll('.main-container__center section.c-section[id^="post_"]');
+      const readingLine = Math.max(160, window.innerHeight * 0.25);
+      let lastAbove = '';
+      for (const post of posts) {
+        const sn = post.id.replace(/^post_/, '');
+        if (post.getBoundingClientRect().bottom > readingLine) return sn;
+        lastAbove = sn;
+      }
+      return lastAbove;
+    }
+
+    // C.php?sn=<post> opens the full thread on the page containing that post (verified live;
+    // `to=` lands on the right page but jumps to the bottom, `gothis` does not cross pages).
+    function buildAllPostsUrl() {
+      const { bsn, snA, subbsn } = readThreadIds();
+      if (!bsn || !snA) return '';
+      const params = new URLSearchParams({ bsn, snA });
+      if (subbsn) params.set('subbsn', subbsn);
+      const sn = findAnchorPostSn();
+      if (/^\d+$/.test(sn)) params.set('sn', sn);
+      return `https://forum.gamer.com.tw/C.php?${params.toString()}`;
+    }
+
     function applyMyPostsBtnState(btn, userId, jumpToLastFloor) {
       const url = buildMyPostsUrl(userId, jumpToLastFloor);
       if (url) btn.href = url;
       btn.setAttribute(
         'title',
-        jumpToLastFloor
-          ? `看我的文・跳到最後一樓（${userId}，另開新分頁）`
-          : `看我的文（${userId}，另開新分頁）`
+        jumpToLastFloor ? `看我的文・跳到最後一樓（${userId}）` : `看我的文（${userId}）`
       );
     }
 
+    const MY_POSTS_ICON = '<path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2.5c-3.33 0-10 1.67-10 5V22h20v-2.5c0-3.33-6.67-5-10-5z"/>';
+    const ALL_POSTS_ICON = '<path d="M4 10.5c-.83 0-1.5.67-1.5 1.5s.67 1.5 1.5 1.5 1.5-.67 1.5-1.5-.67-1.5-1.5-1.5zm0-6c-.83 0-1.5.67-1.5 1.5S3.17 7.5 4 7.5 5.5 6.83 5.5 6 4.83 4.5 4 4.5zm0 12c-.83 0-1.5.68-1.5 1.5s.68 1.5 1.5 1.5 1.5-.68 1.5-1.5-.67-1.5-1.5-1.5zM7 19h14v-2H7v2zm0-6h14v-2H7v2zm0-7v2h14V7H7z"/>';
+
     const myUserId = resolveMyUserId();
-    const initialMyPostsUrl = buildMyPostsUrl(myUserId, true);
-    if (initialMyPostsUrl && !quickTool.querySelector('.bb-my-posts-btn')) {
+    const filterAuthor = (new URLSearchParams(location.search).get('s_author') || '').trim();
+    const canToggle = filterAuthor ? Boolean(buildAllPostsUrl()) : Boolean(buildMyPostsUrl(myUserId, true));
+    if (canToggle && !quickTool.querySelector('.bb-my-posts-btn')) {
       const myPostsBtn = document.createElement('a');
       myPostsBtn.className = 'quicktool iconbtn bb-my-posts-btn';
-      myPostsBtn.target = '_blank';
-      myPostsBtn.rel = 'noopener';
-      applyMyPostsBtnState(myPostsBtn, myUserId, true);
       myPostsBtn.innerHTML = `
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2.5c-3.33 0-10 1.67-10 5V22h20v-2.5c0-3.33-6.67-5-10-5z"/>
-        </svg>
-        <span class="bb-btn-label">看我的文</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true">${filterAuthor ? ALL_POSTS_ICON : MY_POSTS_ICON}</svg>
+        <span class="bb-btn-label">${filterAuthor ? '看全部' : '看我的文'}</span>
       `;
       triggerBtn.insertAdjacentElement('afterend', myPostsBtn);
 
-      readBooleanSetting(MY_POSTS_LAST_FLOOR_KEY, (enabled) => {
-        applyMyPostsBtnState(myPostsBtn, myUserId, enabled);
-      });
+      if (filterAuthor) {
+        // Filtered view (own or someone else's posts): toggle back to the whole thread.
+        const isMine = Boolean(myUserId) && filterAuthor.toLowerCase() === myUserId.toLowerCase();
+        myPostsBtn.classList.add('bb-my-posts-active');
+        myPostsBtn.setAttribute('aria-pressed', 'true');
+        myPostsBtn.setAttribute('title', isMine ? '看全部（目前只顯示我的文）' : `看全部（目前只顯示 ${filterAuthor} 的文）`);
+        // Resolve the anchor floor at interaction time (also covers middle-click / Ctrl+click).
+        const refreshAllHref = () => {
+          const url = buildAllPostsUrl();
+          if (url) myPostsBtn.href = url;
+        };
+        refreshAllHref();
+        myPostsBtn.addEventListener('pointerdown', refreshAllHref);
+        myPostsBtn.addEventListener('focus', refreshAllHref);
+        myPostsBtn.addEventListener('click', refreshAllHref);
+      } else {
+        myPostsBtn.setAttribute('aria-pressed', 'false');
+        applyMyPostsBtnState(myPostsBtn, myUserId, true);
 
-      if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
-        chrome.storage.onChanged.addListener((changes, areaName) => {
-          if (areaName === 'sync' && changes[MY_POSTS_LAST_FLOOR_KEY]) {
-            applyMyPostsBtnState(myPostsBtn, myUserId, changes[MY_POSTS_LAST_FLOOR_KEY].newValue !== false);
-          }
+        readBooleanSetting(MY_POSTS_LAST_FLOOR_KEY, (enabled) => {
+          applyMyPostsBtnState(myPostsBtn, myUserId, enabled);
         });
+
+        if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+          chrome.storage.onChanged.addListener((changes, areaName) => {
+            if (areaName === 'sync' && changes[MY_POSTS_LAST_FLOOR_KEY]) {
+              applyMyPostsBtnState(myPostsBtn, myUserId, changes[MY_POSTS_LAST_FLOOR_KEY].newValue !== false);
+            }
+          });
+        }
       }
     }
 

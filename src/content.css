@@ -215,6 +215,23 @@ html[data-theme="dark"] .baha_quicktool .quicktool.iconbtn.bb-quick-reply-btn {
   font-weight: 500;
 }
 
+/* Filtered view: "看我的文" toggled on, button reads "看全部" */
+.baha_quicktool .quicktool.iconbtn.bb-my-posts-btn.bb-my-posts-active {
+  color: #117e96 !important;
+  background: rgba(17, 126, 150, 0.1) !important;
+  border-color: rgba(17, 126, 150, 0.45) !important;
+}
+
+.baha_quicktool .quicktool.iconbtn.bb-my-posts-btn.bb-my-posts-active .bb-btn-label {
+  font-weight: 700;
+}
+
+html[data-theme="dark"] .baha_quicktool .quicktool.iconbtn.bb-my-posts-btn.bb-my-posts-active {
+  color: #32b8c6 !important;
+  background: rgba(50, 184, 198, 0.14) !important;
+  border-color: rgba(50, 184, 198, 0.5) !important;
+}
+
 /* Active watching state for "監看此串" button */
 .baha_quicktool .quicktool.iconbtn.bb-watch-thread-btn.bb-watching {
   color: #1d9bf0 !important;
