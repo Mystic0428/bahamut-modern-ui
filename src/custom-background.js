@@ -6,6 +6,7 @@
   window.__bbCustomBgLoaded = true;
 
   const ROOT_CLASS = 'bb-custom-bg';
+  const GLASS_CLASS = 'bb-custom-bg-glass';
   const root = document.documentElement;
 
   let settings = { ...CORE.DEFAULT_SETTINGS };
@@ -30,8 +31,9 @@
   }
 
   function clear() {
-    root.classList.remove(ROOT_CLASS);
+    root.classList.remove(ROOT_CLASS, GLASS_CLASS);
     root.style.removeProperty('--bb-custom-bg-image');
+    root.style.removeProperty('--bb-custom-bg-panel-alpha');
     root.style.removeProperty('--bb-custom-bg-overlay');
     root.style.removeProperty('--bb-custom-bg-blur');
     releaseObjectUrl();
@@ -55,7 +57,9 @@
     root.style.setProperty('--bb-custom-bg-image', `url("${objectUrl}")`);
     root.style.setProperty('--bb-custom-bg-overlay', CORE.overlayColor(settings));
     root.style.setProperty('--bb-custom-bg-blur', `${settings.blur}px`);
+    root.style.setProperty('--bb-custom-bg-panel-alpha', CORE.panelAlpha(settings));
     root.classList.add(ROOT_CLASS);
+    root.classList.toggle(GLASS_CLASS, settings.panel > 0);
   }
 
   async function init() {

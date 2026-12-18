@@ -12,3 +12,42 @@ html.bb-custom-bg::before {
     var(--bb-custom-bg-image, none) center / cover no-repeat;
   filter: blur(var(--bb-custom-bg-blur, 0px));
 }
+
+/* Translucent content panels ("內容透明度"): let the custom background show through
+   reading surfaces. Editors, dialogs and input boxes stay opaque for legibility. */
+html.bb-custom-bg-glass {
+  --bb-custom-bg-surface: 255, 255, 255;
+  --bb-custom-bg-surface-sticky: 234, 241, 226;
+}
+
+html.bb-custom-bg-glass[data-theme="dark"] {
+  --bb-custom-bg-surface: 35, 35, 37;
+  --bb-custom-bg-surface-sticky: 42, 50, 38;
+}
+
+/* Selectors start with :root.bb-custom-bg-glass and mirror content.css paths so they
+   outrank its !important card rules in both themes (e.g. html[data-theme="dark"] ... .c-post). */
+
+/* C.php / Co.php: post cards, popular block, pager bars, board menu */
+:root.bb-custom-bg-glass .main-container__center section.c-section[id^="post_"] > .c-section__main.c-post,
+:root.bb-custom-bg-glass .main-container__center .c-section__main.popular,
+:root.bb-custom-bg-glass .main-container__center .c-section__main.c-disable.nocontent,
+:root.bb-custom-bg-glass .bb-pager-bar,
+:root.bb-custom-bg-glass #BH-menu-path,
+/* B.php: thread list, popular block, sidebar boxes */
+:root.bb-custom-bg-glass .b-list-wrap,
+:root.bb-custom-bg-glass .b-popular.popular,
+:root.bb-custom-bg-glass .BH-rbox {
+  background-color: rgba(var(--bb-custom-bg-surface), var(--bb-custom-bg-panel-alpha, 1)) !important;
+}
+
+/* Nested sub-surfaces would stack a second translucent layer: let the parent card show. */
+:root.bb-custom-bg-glass .bb-x-card .c-post__footer.c-reply,
+:root.bb-custom-bg-glass .main-container__center .c-post__footer.c-reply,
+:root.bb-custom-bg-glass tr.b-list__row.b-list-item:not(.b-list__row--sticky) {
+  background-color: transparent !important;
+}
+
+:root.bb-custom-bg-glass tr.b-list__row--sticky {
+  background-color: rgba(var(--bb-custom-bg-surface-sticky), var(--bb-custom-bg-panel-alpha, 1)) !important;
+}

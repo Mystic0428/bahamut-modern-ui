@@ -296,7 +296,7 @@
           <label class="bb-row" for="customBgToggle">
             <div class="bb-row-text">
               <div class="bb-row-title">啟用自訂背景圖</div>
-              <div class="bb-row-desc">以自己的圖片取代哈啦區頁面底色，變更即時套用</div>
+              <div class="bb-row-desc">圖片僅存於本機，變更即時套用</div>
             </div>
             <span class="bb-switch">
               <input type="checkbox" id="customBgToggle" />
@@ -345,9 +345,12 @@
             <output class="bb-range-value" id="customBgBlurValue" for="customBgBlurRange">0px</output>
           </div>
 
-          <div class="bb-uploader-tips">
-            <div class="bb-uploader-tip-item">・圖片僅存於本機，不會上傳；長邊超過 2560px 自動縮圖</div>
-            <div class="bb-uploader-tip-item">・GIF 動圖會轉為靜態圖片</div>
+          <div class="bb-row bb-row-range">
+            <label class="bb-row-text" for="customBgPanelRange">
+              <div class="bb-row-title">內容透明度</div>
+            </label>
+            <input type="range" class="bb-range" id="customBgPanelRange" min="0" max="90" step="5" value="0" />
+            <output class="bb-range-value" id="customBgPanelValue" for="customBgPanelRange">0%</output>
           </div>
         </section>
       </div>

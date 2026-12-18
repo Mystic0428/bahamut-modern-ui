@@ -1107,12 +1107,16 @@ body {
 }
 
 .bb-row-range {
-  padding: 9px 14px;
+  padding: 7px 14px;
   cursor: default;
 }
 
 .bb-row-range:hover {
   background: transparent;
+}
+
+.bb-row-range .bb-row-text {
+  flex: 1;
 }
 
 .bb-range {

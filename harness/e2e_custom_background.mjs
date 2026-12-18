@@ -140,6 +140,14 @@ export async function run(ctx) {
   // 4. Dim slider via real pointer click near its right end, tone via select change
   await realClick('#customBgDimRange', { scrollIntoView: false, offsetXRatio: 0.85 });
   await sleep(200);
+  await realClick('#customBgPanelRange', { scrollIntoView: true, offsetXRatio: 0.5 });
+  await sleep(200);
+  const panelSaved = await evalJs(`(async () => {
+    const core = globalThis.BahaCustomBackgroundCore;
+    const sync = await chrome.storage.sync.get(core.SETTINGS_KEY);
+    return { panel: sync[core.SETTINGS_KEY].panel, label: document.getElementById('customBgPanelValue').textContent };
+  })()`);
+  assert(panelSaved.panel >= 35 && panelSaved.panel <= 55 && panelSaved.label === `${panelSaved.panel}%`, `Panel transparency slider persists via real input (${JSON.stringify(panelSaved)})`);
   await evalJs(`(() => { const s = document.getElementById('customBgToneSelect'); s.value = 'dark'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await sleep(200);
   const tuned = await evalJs(`(async () => {
@@ -193,6 +201,41 @@ export async function run(ctx) {
   await evalJs(`window.scrollTo(0, 0)`);
   await sleep(300);
   await screenshot('harness/.artifacts/custom-bg-forum-light.png');
+
+  // 5b. Content panel transparency ("內容透明度")
+  const panelProbe = () => evalJs(`(() => {
+    const post = document.querySelector('.c-section__main.c-post');
+    const footer = document.querySelector('.c-post__footer.c-reply');
+    const editor = document.querySelector('.c-section__main.c-editor');
+    return {
+      glass: document.documentElement.classList.contains('bb-custom-bg-glass'),
+      post: post && getComputedStyle(post).backgroundColor,
+      footer: footer && getComputedStyle(footer).backgroundColor,
+      editor: editor && getComputedStyle(editor).backgroundColor
+    };
+  })()`);
+  const opaquePanels = await panelProbe();
+  assert(!opaquePanels.glass && opaquePanels.post === 'rgb(255, 255, 255)', `Panels stay native/opaque at 0% (${JSON.stringify(opaquePanels)})`);
+  await evalInExtensionWorld(`chrome.storage.sync.set({ [BahaCustomBackgroundCore.SETTINGS_KEY]: { enabled: true, tone: 'light', dim: 20, blur: 0, panel: 40 } })`);
+  await sleep(250);
+  const glassLight = await panelProbe();
+  assert(glassLight.glass && glassLight.post === 'rgba(255, 255, 255, 0.6)', `Light theme post card turns 60% opaque (${glassLight.post})`);
+  assert(glassLight.footer === 'rgba(0, 0, 0, 0)', `Nested footer does not stack a second layer (${glassLight.footer})`);
+  assert(!glassLight.editor || !/rgba\(255, 255, 255, 0\.6\)/.test(glassLight.editor), `Editor stays opaque (${glassLight.editor})`);
+  await screenshot('harness/.artifacts/custom-bg-forum-glass-light.png');
+  await evalJs(`document.documentElement.setAttribute('data-theme', 'dark')`);
+  await evalInExtensionWorld(`chrome.storage.sync.set({ [BahaCustomBackgroundCore.SETTINGS_KEY]: { enabled: true, tone: 'dark', dim: 45, blur: 0, panel: 40 } })`);
+  await sleep(250);
+  const glassDark = await panelProbe();
+  assert(glassDark.post === 'rgba(35, 35, 37, 0.6)', `Dark theme post card uses dark translucent surface (${glassDark.post})`);
+  await evalJs(`window.scrollTo(0, 1400)`);
+  await sleep(300);
+  await screenshot('harness/.artifacts/custom-bg-forum-glass-dark.png');
+  await evalJs(`(document.documentElement.removeAttribute('data-theme'), window.scrollTo(0, 0), true)`);
+  await evalInExtensionWorld(`chrome.storage.sync.set({ [BahaCustomBackgroundCore.SETTINGS_KEY]: { enabled: true, tone: 'light', dim: 35, blur: 0, panel: 0 } })`);
+  await sleep(250);
+  const backToOpaque = await panelProbe();
+  assert(!backToOpaque.glass && backToOpaque.post === 'rgb(255, 255, 255)', `Setting 0% restores native opaque panels live (${backToOpaque.post})`);
 
   // 6. Live updates via storage, sampled mid-transition
   await evalInExtensionWorld(`chrome.storage.sync.set({ [BahaCustomBackgroundCore.SETTINGS_KEY]: { enabled: false, tone: 'light', dim: 35, blur: 0 } })`);

@@ -25,13 +25,13 @@ async function test(name, fn) {
 console.log('=== Custom Background Core Unit Tests ===');
 
 await test('normalizeSettings defaults to disabled with sane values', () => {
-  assert.deepEqual(core.normalizeSettings(undefined), { enabled: false, tone: 'light', dim: 35, blur: 0 });
+  assert.deepEqual(core.normalizeSettings(undefined), { enabled: false, tone: 'light', dim: 35, blur: 0, panel: 0 });
   assert.deepEqual(core.normalizeSettings('junk'), core.normalizeSettings({}));
 });
 
 await test('normalizeSettings clamps ranges and rejects unknown tones', () => {
-  const s = core.normalizeSettings({ enabled: true, tone: 'neon', dim: 500, blur: -3 });
-  assert.deepEqual(s, { enabled: true, tone: 'light', dim: 90, blur: 0 });
+  const s = core.normalizeSettings({ enabled: true, tone: 'neon', dim: 500, blur: -3, panel: 200 });
+  assert.deepEqual(s, { enabled: true, tone: 'light', dim: 90, blur: 0, panel: 90 });
   assert.equal(core.normalizeSettings({ enabled: 'yes' }).enabled, false);
   assert.equal(core.normalizeSettings({ dim: '42.6' }).dim, 43);
   assert.equal(core.normalizeSettings({ blur: 'NaN' }).blur, 0);
@@ -81,6 +81,12 @@ await test('overlayColor maps tone and dim to rgba', () => {
   assert.equal(core.overlayColor({ tone: 'light', dim: 35 }), 'rgba(255, 255, 255, 0.35)');
   assert.equal(core.overlayColor({ tone: 'dark', dim: 60 }), 'rgba(0, 0, 0, 0.60)');
   assert.equal(core.overlayColor({ tone: 'dark', dim: 0 }), 'rgba(0, 0, 0, 0.00)');
+});
+
+await test('panelAlpha converts transparency percent to surface alpha', () => {
+  assert.equal(core.panelAlpha({}), '1.00');
+  assert.equal(core.panelAlpha({ panel: 40 }), '0.60');
+  assert.equal(core.panelAlpha({ panel: 999 }), '0.10');
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

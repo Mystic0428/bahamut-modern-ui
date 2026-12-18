@@ -21,7 +21,8 @@
     enabled: false,
     tone: 'light',
     dim: 35,
-    blur: 0
+    blur: 0,
+    panel: 0
   });
 
   function clampInt(value, min, max, fallback) {
@@ -36,7 +37,9 @@
       enabled: src.enabled === true,
       tone: TONES.includes(src.tone) ? src.tone : DEFAULT_SETTINGS.tone,
       dim: clampInt(src.dim, 0, 90, DEFAULT_SETTINGS.dim),
-      blur: clampInt(src.blur, 0, 20, DEFAULT_SETTINGS.blur)
+      blur: clampInt(src.blur, 0, 20, DEFAULT_SETTINGS.blur),
+      // Content panel transparency in percent: 0 keeps native opaque cards.
+      panel: clampInt(src.panel, 0, 90, DEFAULT_SETTINGS.panel)
     };
   }
 
@@ -71,6 +74,10 @@
     const s = normalizeSettings(settings);
     const alpha = (s.dim / 100).toFixed(2);
     return s.tone === 'dark' ? `rgba(0, 0, 0, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
+  }
+
+  function panelAlpha(settings) {
+    return (1 - normalizeSettings(settings).panel / 100).toFixed(2);
   }
 
   function readBlobAsDataUrl(blob) {
@@ -118,6 +125,7 @@
     sanitizeImageRecord,
     fitSize,
     overlayColor,
+    panelAlpha,
     encodeImageFile
   };
 });

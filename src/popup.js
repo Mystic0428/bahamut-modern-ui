@@ -80,6 +80,8 @@ const customBgDimRange = document.getElementById('customBgDimRange');
 const customBgDimValue = document.getElementById('customBgDimValue');
 const customBgBlurRange = document.getElementById('customBgBlurRange');
 const customBgBlurValue = document.getElementById('customBgBlurValue');
+const customBgPanelRange = document.getElementById('customBgPanelRange');
+const customBgPanelValue = document.getElementById('customBgPanelValue');
 
 const imgHistoryStore = IMG_CORE?.createHistoryStore();
 
@@ -189,6 +191,8 @@ function renderCustomBgSettings(nextSettings) {
   if (customBgDimValue) customBgDimValue.textContent = `${bgSettings.dim}%`;
   if (customBgBlurRange) customBgBlurRange.value = String(bgSettings.blur);
   if (customBgBlurValue) customBgBlurValue.textContent = `${bgSettings.blur}px`;
+  if (customBgPanelRange) customBgPanelRange.value = String(bgSettings.panel);
+  if (customBgPanelValue) customBgPanelValue.textContent = `${bgSettings.panel}%`;
   renderCustomBgPreview();
 }
 
@@ -205,7 +209,7 @@ function renderCustomBgPreview() {
   if (!bgImage) {
     customBgPreview.style.backgroundImage = '';
     if (customBgEmpty) customBgEmpty.hidden = false;
-    if (customBgMeta) customBgMeta.textContent = '支援 PNG／JPG／WebP／GIF';
+    if (customBgMeta) customBgMeta.textContent = 'PNG／JPG／WebP（GIF 轉靜態）';
     if (customBgRemoveBtn) customBgRemoveBtn.disabled = true;
     return;
   }
@@ -816,6 +820,13 @@ customBgBlurRange?.addEventListener('input', () => {
 });
 customBgBlurRange?.addEventListener('change', () => {
   saveCustomBgSettings({ blur: Number(customBgBlurRange.value) });
+});
+
+customBgPanelRange?.addEventListener('input', () => {
+  renderCustomBgSettings({ ...bgSettings, panel: Number(customBgPanelRange.value) });
+});
+customBgPanelRange?.addEventListener('change', () => {
+  saveCustomBgSettings({ panel: Number(customBgPanelRange.value) });
 });
 
 customBgPickBtn?.addEventListener('click', () => {
