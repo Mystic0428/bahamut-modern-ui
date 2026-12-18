@@ -685,10 +685,26 @@
       };
     }
 
-    function getPillViewportBounds(width, height) {
-      const margin = 8;
+    // Gap between the pill and the bar above it in the default (never dragged) position.
+    const PILL_DEFAULT_GAP_PX = 12;
+    const PILL_EDGE_MARGIN_PX = 8;
+
+    function getPillHorizontalBounds(width) {
       const viewportW = document.documentElement.clientWidth || window.innerWidth;
+      const minLeft = PILL_EDGE_MARGIN_PX;
+      const maxLeft = Math.max(minLeft, viewportW - width - PILL_EDGE_MARGIN_PX);
+      return { minLeft, maxLeft, viewportW };
+    }
+
+    // `left` is the pill's (already horizontally clamped) x position: a sticky bar only blocks the
+    // pill when they overlap horizontally. The board menu bar (#BH-menu-path) is centered and
+    // narrower than wide viewports, so beside it the pill may sit right under the main nav.
+    function getPillViewportBounds(width, height, left) {
+      const margin = PILL_EDGE_MARGIN_PX;
+      const { minLeft, maxLeft, viewportW } = getPillHorizontalBounds(width);
       const viewportH = document.documentElement.clientHeight || window.innerHeight;
+      const pillLeft = Number.isFinite(left) ? left : maxLeft;
+      const pillRight = pillLeft + width;
       let topObstacleBottom = 0;
       for (const sel of ['.main-nav', '#BH-menu-path']) {
         const el = document.querySelector(sel);
@@ -696,25 +712,27 @@
         const cs = getComputedStyle(el);
         if (cs.position !== 'fixed' && cs.position !== 'sticky') continue;
         const r = el.getBoundingClientRect();
+        if (r.right <= pillLeft || r.left >= pillRight) continue;
         if (r.height > 0 && r.bottom > 0 && r.bottom <= 160) {
           topObstacleBottom = Math.max(topObstacleBottom, Math.round(r.bottom));
         }
       }
       const minTop = Math.max(52, topObstacleBottom + margin);
       const maxTop = Math.max(minTop, viewportH - height - margin);
-      const minLeft = margin;
-      const maxLeft = Math.max(minLeft, viewportW - width - margin);
       return { minLeft, maxLeft, minTop, maxTop, viewportW, viewportH };
     }
 
     function applySavedPillPosition() {
       const width = pillBtn.offsetWidth || Math.round(pillBtn.getBoundingClientRect().width) || 160;
       const height = pillBtn.offsetHeight || Math.round(pillBtn.getBoundingClientRect().height) || 36;
-      const { minLeft, maxLeft, minTop, maxTop, viewportW } = getPillViewportBounds(width, height);
+      const { minLeft, maxLeft, viewportW } = getPillHorizontalBounds(width);
       if (!savedPillPos) {
+        // Default: top-right (CSS right: 20px), just below whatever bar is actually above it.
+        const defaultLeft = Math.max(minLeft, viewportW - width - 20);
+        const { minTop } = getPillViewportBounds(width, height, defaultLeft);
         pillBtn.style.left = '';
         pillBtn.style.right = '';
-        pillBtn.style.top = minTop > 96 ? `${minTop}px` : '';
+        pillBtn.style.top = `${minTop - PILL_EDGE_MARGIN_PX + PILL_DEFAULT_GAP_PX}px`;
         return;
       }
       const rawLeft =
@@ -722,6 +740,7 @@
           ? viewportW - width - savedPillPos.offsetX
           : savedPillPos.offsetX;
       const clampedLeft = Math.max(minLeft, Math.min(maxLeft, Math.round(rawLeft)));
+      const { minTop, maxTop } = getPillViewportBounds(width, height, clampedLeft);
       const clampedTop = Math.max(minTop, Math.min(maxTop, Math.round(savedPillPos.top)));
       pillBtn.style.left = `${clampedLeft}px`;
       pillBtn.style.right = 'auto';
@@ -830,11 +849,9 @@
         pillDragState.dragging = true;
         pillBtn.classList.add('bb-dragging');
       }
-      const { minLeft, maxLeft, minTop, maxTop } = getPillViewportBounds(
-        pillDragState.width,
-        pillDragState.height
-      );
+      const { minLeft, maxLeft } = getPillHorizontalBounds(pillDragState.width);
       const nextLeft = Math.max(minLeft, Math.min(maxLeft, Math.round(pillDragState.startLeft + dx)));
+      const { minTop, maxTop } = getPillViewportBounds(pillDragState.width, pillDragState.height, nextLeft);
       const nextTop = Math.max(minTop, Math.min(maxTop, Math.round(pillDragState.startTop + dy)));
       pillDragState.lastLeft = nextLeft;
       pillDragState.lastTop = nextTop;
@@ -870,8 +887,9 @@
 
       const width = pillBtn.offsetWidth || state.width;
       const height = pillBtn.offsetHeight || state.height;
-      const { minLeft, maxLeft, minTop, maxTop, viewportW } = getPillViewportBounds(width, height);
+      const { minLeft, maxLeft, viewportW } = getPillHorizontalBounds(width);
       const finalLeft = Math.max(minLeft, Math.min(maxLeft, Math.round(state.lastLeft)));
+      const { minTop, maxTop } = getPillViewportBounds(width, height, finalLeft);
       const finalTop = Math.max(minTop, Math.min(maxTop, Math.round(state.lastTop)));
       const distLeft = finalLeft;
       const distRight = Math.max(0, viewportW - (finalLeft + width));
