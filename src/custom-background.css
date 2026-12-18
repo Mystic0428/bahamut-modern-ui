@@ -1,0 +1,14 @@
+/* Custom forum background: a fixed layer painted under the root stacking context.
+   body's own background propagates to the canvas, so it stays beneath this layer
+   and content cards (white surfaces) keep their native readability. */
+html.bb-custom-bg::before {
+  content: '';
+  position: fixed;
+  inset: calc(var(--bb-custom-bg-blur, 0px) * -2);
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--bb-custom-bg-overlay, transparent), var(--bb-custom-bg-overlay, transparent)),
+    var(--bb-custom-bg-image, none) center / cover no-repeat;
+  filter: blur(var(--bb-custom-bg-blur, 0px));
+}

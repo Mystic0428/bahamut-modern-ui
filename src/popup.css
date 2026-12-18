@@ -116,7 +116,7 @@ body {
 /* Segmented Tab Bar */
 .bb-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 3px;
   padding: 3px;
   border-radius: 10px;
@@ -1025,4 +1025,116 @@ body {
 .bb-blk-dialog-hint {
   font-size: 10.5px;
   color: var(--bb-text-muted);
+}
+
+/* Custom Background Tab */
+.bb-bg-picker {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--bb-divider);
+}
+
+.bb-bg-picker + .bb-row {
+  border-top: 1px solid var(--bb-divider);
+}
+
+.bb-bg-preview {
+  position: relative;
+  flex-shrink: 0;
+  width: 128px;
+  height: 80px;
+  border: 1px solid var(--bb-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: var(--bb-surface-subtle);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-clip: padding-box;
+}
+
+.bb-bg-preview-overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.bb-bg-preview-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--bb-text-muted);
+}
+
+.bb-bg-preview-empty[hidden] {
+  display: none;
+}
+
+.bb-bg-picker-side {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.bb-bg-file-meta {
+  font-size: 11.5px;
+  color: var(--bb-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bb-bg-file-status {
+  min-height: 15px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--bb-accent);
+}
+
+.bb-bg-file-status.is-error {
+  color: #dc2626;
+}
+
+.bb-bg-picker-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.bb-row-range {
+  padding: 9px 14px;
+  cursor: default;
+}
+
+.bb-row-range:hover {
+  background: transparent;
+}
+
+.bb-range {
+  flex-shrink: 0;
+  width: 120px;
+  margin: 0;
+  accent-color: var(--bb-accent);
+  cursor: pointer;
+}
+
+.bb-range-value {
+  flex-shrink: 0;
+  min-width: 34px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bb-text-secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-color-scheme: dark) {
+  .bb-bg-file-status.is-error {
+    color: #f87171;
+  }
 }

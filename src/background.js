@@ -54,6 +54,18 @@ const CONTENT_SCRIPTS = [
     runAt: 'document_start'
   },
   {
+    id: 'bb-custom-bg-css',
+    matches: ['https://forum.gamer.com.tw/*'],
+    css: ['src/custom-background.css'],
+    runAt: 'document_start'
+  },
+  {
+    id: 'bb-custom-bg-js',
+    matches: ['https://forum.gamer.com.tw/*'],
+    js: ['src/custom-background-core.js', 'src/custom-background.js'],
+    runAt: 'document_start'
+  },
+  {
     id: 'bb-image-uploader-css',
     matches: ['https://forum.gamer.com.tw/*'],
     css: ['src/image-uploader.css'],

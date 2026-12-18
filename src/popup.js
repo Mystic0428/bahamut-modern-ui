@@ -2,6 +2,7 @@
 
 const BLK_CORE = globalThis.BahaBlacklistCore;
 const IMG_CORE = globalThis.BahaImageUploaderCore;
+const BG_CORE = globalThis.BahaCustomBackgroundCore;
 
 const KEYS = {
   enabled: 'bb_enabled',
@@ -11,7 +12,7 @@ const KEYS = {
 };
 
 const ACTIVE_TAB_STORAGE_KEY = 'bb_popup_active_tab';
-const TAB_IDS = ['general', 'blacklist', 'uploader'];
+const TAB_IDS = ['general', 'blacklist', 'uploader', 'background'];
 
 const versionPill = document.getElementById('versionPill');
 const masterToggle = document.getElementById('masterToggle');
@@ -21,6 +22,7 @@ const myPostsLastFloorToggle = document.getElementById('myPostsLastFloorToggle')
 const subSettingsSection = document.getElementById('subSettingsSection');
 const blacklistSection = document.getElementById('blacklistSection');
 const uploaderSection = document.getElementById('uploaderSection');
+const customBgSection = document.getElementById('customBgSection');
 const reloadBanner = document.getElementById('reloadBanner');
 const reloadBtn = document.getElementById('reloadBtn');
 
@@ -64,6 +66,21 @@ const imgDialogDoneBtn = document.getElementById('imgDialogDoneBtn');
 const imgDialogExportBtn = document.getElementById('imgDialogExportBtn');
 const imgDialogClearBtn = document.getElementById('imgDialogClearBtn');
 
+// Custom Background controls
+const customBgToggle = document.getElementById('customBgToggle');
+const customBgPreview = document.getElementById('customBgPreview');
+const customBgEmpty = document.getElementById('customBgEmpty');
+const customBgMeta = document.getElementById('customBgMeta');
+const customBgStatus = document.getElementById('customBgStatus');
+const customBgPickBtn = document.getElementById('customBgPickBtn');
+const customBgRemoveBtn = document.getElementById('customBgRemoveBtn');
+const customBgFileInput = document.getElementById('customBgFileInput');
+const customBgToneSelect = document.getElementById('customBgToneSelect');
+const customBgDimRange = document.getElementById('customBgDimRange');
+const customBgDimValue = document.getElementById('customBgDimValue');
+const customBgBlurRange = document.getElementById('customBgBlurRange');
+const customBgBlurValue = document.getElementById('customBgBlurValue');
+
 const imgHistoryStore = IMG_CORE?.createHistoryStore();
 
 let initialEnabled = true;
@@ -71,6 +88,9 @@ let blkSettings = { ...BLK_CORE.DEFAULT_SETTINGS };
 let blkCacheSnapshot = {};
 let imgSettings = { ...(IMG_CORE?.DEFAULT_SETTINGS || { enabled: true }) };
 let imgHistorySnapshot = [];
+let bgSettings = { ...(BG_CORE?.DEFAULT_SETTINGS || { enabled: false }) };
+let bgImage = null;
+let bgStatusTimer = null;
 let cacheStatusTimer = null;
 
 try {
@@ -127,6 +147,7 @@ function syncSubSettingsDisabled(enabled) {
   subSettingsSection?.classList.toggle('is-disabled', !enabled);
   blacklistSection?.classList.toggle('is-disabled', !enabled);
   uploaderSection?.classList.toggle('is-disabled', !enabled);
+  customBgSection?.classList.toggle('is-disabled', !enabled);
 }
 
 function renderBlacklistSettings(nextSettings) {
@@ -157,6 +178,68 @@ function saveImageUploaderSettings(patch) {
   const next = IMG_CORE.normalizeSettings({ ...imgSettings, ...patch });
   renderImageUploaderSettings(next);
   chrome.storage.sync.set({ [IMG_CORE.SETTINGS_KEY]: next });
+}
+
+function renderCustomBgSettings(nextSettings) {
+  if (!BG_CORE) return;
+  bgSettings = BG_CORE.normalizeSettings(nextSettings);
+  if (customBgToggle) customBgToggle.checked = bgSettings.enabled;
+  if (customBgToneSelect) customBgToneSelect.value = bgSettings.tone;
+  if (customBgDimRange) customBgDimRange.value = String(bgSettings.dim);
+  if (customBgDimValue) customBgDimValue.textContent = `${bgSettings.dim}%`;
+  if (customBgBlurRange) customBgBlurRange.value = String(bgSettings.blur);
+  if (customBgBlurValue) customBgBlurValue.textContent = `${bgSettings.blur}px`;
+  renderCustomBgPreview();
+}
+
+function saveCustomBgSettings(patch) {
+  if (!BG_CORE) return;
+  const next = BG_CORE.normalizeSettings({ ...bgSettings, ...patch });
+  renderCustomBgSettings(next);
+  chrome.storage.sync.set({ [BG_CORE.SETTINGS_KEY]: next });
+}
+
+function renderCustomBgPreview() {
+  if (!customBgPreview || !BG_CORE) return;
+  customBgPreview.querySelector('.bb-bg-preview-overlay')?.remove();
+  if (!bgImage) {
+    customBgPreview.style.backgroundImage = '';
+    if (customBgEmpty) customBgEmpty.hidden = false;
+    if (customBgMeta) customBgMeta.textContent = '支援 PNG／JPG／WebP／GIF';
+    if (customBgRemoveBtn) customBgRemoveBtn.disabled = true;
+    return;
+  }
+  customBgPreview.style.backgroundImage = `url("${bgImage.dataUrl}")`;
+  const overlay = document.createElement('div');
+  overlay.className = 'bb-bg-preview-overlay';
+  overlay.style.background = BG_CORE.overlayColor(bgSettings);
+  overlay.style.backdropFilter = bgSettings.blur ? `blur(${Math.ceil(bgSettings.blur / 4)}px)` : '';
+  customBgPreview.appendChild(overlay);
+  if (customBgEmpty) customBgEmpty.hidden = true;
+  if (customBgMeta) {
+    const label = bgImage.name || '自訂圖片';
+    customBgMeta.textContent = `${bgImage.width}×${bgImage.height}・${label}`;
+    customBgMeta.title = customBgMeta.textContent;
+  }
+  if (customBgRemoveBtn) customBgRemoveBtn.disabled = false;
+}
+
+function renderCustomBgImage(record) {
+  bgImage = BG_CORE ? BG_CORE.sanitizeImageRecord(record) : null;
+  renderCustomBgPreview();
+}
+
+function showCustomBgStatus(message, { error = false } = {}) {
+  if (!customBgStatus) return;
+  customBgStatus.textContent = message;
+  customBgStatus.classList.toggle('is-error', error);
+  if (bgStatusTimer) clearTimeout(bgStatusTimer);
+  bgStatusTimer = null;
+  if (!message || error) return;
+  bgStatusTimer = setTimeout(() => {
+    customBgStatus.textContent = '';
+    bgStatusTimer = null;
+  }, 2400);
 }
 
 function renderImageHistoryCount(list) {
@@ -514,7 +597,8 @@ chrome.storage.sync.get(
     [KEYS.noticePreview]: true,
     [KEYS.myPostsLastFloor]: true,
     [BLK_CORE.SETTINGS_KEY]: BLK_CORE.DEFAULT_SETTINGS,
-    ...(IMG_CORE ? { [IMG_CORE.SETTINGS_KEY]: IMG_CORE.DEFAULT_SETTINGS } : {})
+    ...(IMG_CORE ? { [IMG_CORE.SETTINGS_KEY]: IMG_CORE.DEFAULT_SETTINGS } : {}),
+    ...(BG_CORE ? { [BG_CORE.SETTINGS_KEY]: BG_CORE.DEFAULT_SETTINGS } : {})
   },
   (res) => {
     initialEnabled = res[KEYS.enabled] !== false;
@@ -527,8 +611,18 @@ chrome.storage.sync.get(
     if (IMG_CORE) {
       renderImageUploaderSettings(res[IMG_CORE.SETTINGS_KEY]);
     }
+    if (BG_CORE) {
+      renderCustomBgSettings(res[BG_CORE.SETTINGS_KEY]);
+    }
   }
 );
+
+if (BG_CORE) {
+  chrome.storage.local
+    .get(BG_CORE.IMAGE_KEY)
+    .then((res) => renderCustomBgImage(res[BG_CORE.IMAGE_KEY]))
+    .catch(() => renderCustomBgImage(null));
+}
 
 if (imgHistoryStore) {
   imgHistoryStore
@@ -623,6 +717,12 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === 'sync' && IMG_CORE && changes[IMG_CORE.SETTINGS_KEY]) {
     renderImageUploaderSettings(changes[IMG_CORE.SETTINGS_KEY].newValue);
   }
+  if (areaName === 'sync' && BG_CORE && changes[BG_CORE.SETTINGS_KEY]) {
+    renderCustomBgSettings(changes[BG_CORE.SETTINGS_KEY].newValue);
+  }
+  if (areaName === 'local' && BG_CORE && changes[BG_CORE.IMAGE_KEY]) {
+    renderCustomBgImage(changes[BG_CORE.IMAGE_KEY].newValue);
+  }
 });
 
 void checkActiveTabLoginState();
@@ -690,6 +790,63 @@ openImgHistoryBtn?.addEventListener('click', async () => {
     } catch (_) {}
   }
   openImageHistoryFallbackDialog();
+});
+
+customBgToggle?.addEventListener('change', () => {
+  if (customBgToggle.checked && !bgImage) {
+    showCustomBgStatus('請先選擇一張圖片');
+  }
+  saveCustomBgSettings({ enabled: customBgToggle.checked });
+});
+
+customBgToneSelect?.addEventListener('change', () => {
+  saveCustomBgSettings({ tone: customBgToneSelect.value });
+});
+
+// Preview follows the slider live; persist on release to stay under storage.sync write quotas.
+customBgDimRange?.addEventListener('input', () => {
+  renderCustomBgSettings({ ...bgSettings, dim: Number(customBgDimRange.value) });
+});
+customBgDimRange?.addEventListener('change', () => {
+  saveCustomBgSettings({ dim: Number(customBgDimRange.value) });
+});
+
+customBgBlurRange?.addEventListener('input', () => {
+  renderCustomBgSettings({ ...bgSettings, blur: Number(customBgBlurRange.value) });
+});
+customBgBlurRange?.addEventListener('change', () => {
+  saveCustomBgSettings({ blur: Number(customBgBlurRange.value) });
+});
+
+customBgPickBtn?.addEventListener('click', () => {
+  customBgFileInput?.click();
+});
+
+customBgFileInput?.addEventListener('change', async () => {
+  const file = customBgFileInput.files?.[0];
+  customBgFileInput.value = '';
+  if (!file || !BG_CORE) return;
+  customBgPickBtn.disabled = true;
+  showCustomBgStatus('處理中…');
+  try {
+    const record = await BG_CORE.encodeImageFile(file);
+    await chrome.storage.local.set({ [BG_CORE.IMAGE_KEY]: record });
+    renderCustomBgImage(record);
+    if (!bgSettings.enabled) saveCustomBgSettings({ enabled: true });
+    showCustomBgStatus('已套用');
+  } catch (err) {
+    showCustomBgStatus(err?.message || '圖片處理失敗', { error: true });
+  } finally {
+    customBgPickBtn.disabled = false;
+  }
+});
+
+customBgRemoveBtn?.addEventListener('click', async () => {
+  if (!BG_CORE || !bgImage) return;
+  if (!window.confirm('確定要移除自訂背景圖嗎？')) return;
+  await chrome.storage.local.remove(BG_CORE.IMAGE_KEY).catch(() => null);
+  renderCustomBgImage(null);
+  showCustomBgStatus('已移除');
 });
 
 imgDialogCloseBtn?.addEventListener('click', closeImageHistoryFallbackDialog);

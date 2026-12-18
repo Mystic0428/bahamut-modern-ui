@@ -70,6 +70,16 @@
           data-tab="uploader"
           tabindex="-1"
         >圖片上傳</button>
+        <button
+          type="button"
+          class="bb-tab"
+          role="tab"
+          id="tabBtnBackground"
+          aria-selected="false"
+          aria-controls="tabPanelBackground"
+          data-tab="background"
+          tabindex="-1"
+        >自訂背景</button>
       </div>
 
       <!-- Tab Panel 1: General Settings -->
@@ -270,6 +280,77 @@
           </div>
         </section>
       </div>
+
+      <!-- Tab Panel 4: Custom Background -->
+      <div
+        class="bb-tab-panel"
+        role="tabpanel"
+        id="tabPanelBackground"
+        aria-labelledby="tabBtnBackground"
+        data-panel="background"
+        hidden
+      >
+        <section class="bb-card" id="customBgSection">
+          <div class="bb-card-head">哈啦區自訂背景</div>
+
+          <label class="bb-row" for="customBgToggle">
+            <div class="bb-row-text">
+              <div class="bb-row-title">啟用自訂背景圖</div>
+              <div class="bb-row-desc">以自己的圖片取代哈啦區頁面底色，變更即時套用</div>
+            </div>
+            <span class="bb-switch">
+              <input type="checkbox" id="customBgToggle" />
+              <span class="bb-switch-track"></span>
+            </span>
+          </label>
+
+          <div class="bb-bg-picker">
+            <div class="bb-bg-preview" id="customBgPreview">
+              <span class="bb-bg-preview-empty" id="customBgEmpty">尚未選擇圖片</span>
+            </div>
+            <div class="bb-bg-picker-side">
+              <div class="bb-bg-file-meta" id="customBgMeta"></div>
+              <div class="bb-bg-file-status" id="customBgStatus" aria-live="polite"></div>
+              <div class="bb-bg-picker-actions">
+                <button type="button" class="bb-btn-primary" id="customBgPickBtn">選擇圖片</button>
+                <button type="button" class="bb-btn-secondary bb-btn-danger" id="customBgRemoveBtn" disabled>移除</button>
+              </div>
+              <input type="file" id="customBgFileInput" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif" hidden />
+            </div>
+          </div>
+
+          <div class="bb-row bb-row-select">
+            <label class="bb-row-text" for="customBgToneSelect">
+              <div class="bb-row-title">遮罩色調</div>
+            </label>
+            <select class="bb-select" id="customBgToneSelect">
+              <option value="light" selected>淺色（亮色主題）</option>
+              <option value="dark">深色（暗色主題）</option>
+            </select>
+          </div>
+
+          <div class="bb-row bb-row-range">
+            <label class="bb-row-text" for="customBgDimRange">
+              <div class="bb-row-title">遮罩濃度</div>
+            </label>
+            <input type="range" class="bb-range" id="customBgDimRange" min="0" max="90" step="5" value="35" />
+            <output class="bb-range-value" id="customBgDimValue" for="customBgDimRange">35%</output>
+          </div>
+
+          <div class="bb-row bb-row-range">
+            <label class="bb-row-text" for="customBgBlurRange">
+              <div class="bb-row-title">模糊程度</div>
+            </label>
+            <input type="range" class="bb-range" id="customBgBlurRange" min="0" max="20" step="1" value="0" />
+            <output class="bb-range-value" id="customBgBlurValue" for="customBgBlurRange">0px</output>
+          </div>
+
+          <div class="bb-uploader-tips">
+            <div class="bb-uploader-tip-item">・圖片僅存於本機，不會上傳；長邊超過 2560px 自動縮圖</div>
+            <div class="bb-uploader-tip-item">・GIF 動圖會轉為靜態圖片</div>
+          </div>
+        </section>
+      </div>
     </main>
 
     <!-- Footer -->
@@ -342,6 +423,7 @@
 
   <script src="blacklist-core.js"></script>
   <script src="image-uploader-core.js"></script>
+  <script src="custom-background-core.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

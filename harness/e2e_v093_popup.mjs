@@ -1,7 +1,7 @@
 /**
  * v0.9.3 E2E Verification Script for Popup (Requirement 4 + Requirement 3 Popup Fallback):
  * 1. Dynamic version pill reads v0.9.3 from manifest (no hardcoded HTML mismatch).
- * 2. Accessible 3-tab bar (role="tablist"/"tab"/"tabpanel", aria-selected, ArrowRight/ArrowLeft/Home/End).
+ * 2. Accessible 4-tab bar (role="tablist"/"tab"/"tabpanel", aria-selected, ArrowRight/ArrowLeft/Home/End).
  * 3. Zero horizontal overflow & compact vertical height across all 3 tabs.
  * 4. Persists last active tab across reload.
  * 5. Master toggle OFF applies .is-disabled across all tab panels while keeping tabs navigable.
@@ -57,8 +57,8 @@ export async function run(ctx) {
   })()`);
 
   assert(initInfo.pill === `v${version}`, `Popup version pill dynamically renders v${version} (got ${initInfo.pill})`);
-  assert(initInfo.hasTablist && initInfo.tabs.length === 3 && initInfo.panels.length === 3, `Popup has accessible 3-tab tablist (${JSON.stringify(initInfo.tabs.map(t => t.text))})`);
-  assert(initInfo.tabs[0].selected === 'true' && !initInfo.panels[0].hidden && initInfo.panels[1].hidden && initInfo.panels[2].hidden, 'Initial tab is General with other panels hidden');
+  assert(initInfo.hasTablist && initInfo.tabs.length === 4 && initInfo.panels.length === 4, `Popup has accessible 4-tab tablist (${JSON.stringify(initInfo.tabs.map(t => t.text))})`);
+  assert(initInfo.tabs[0].selected === 'true' && !initInfo.panels[0].hidden && initInfo.panels[1].hidden && initInfo.panels[2].hidden && initInfo.panels[3].hidden, 'Initial tab is General with other panels hidden');
   assert(initInfo.overflowX <= 0, `General tab has zero horizontal overflow (overflowX=${initInfo.overflowX}, h=${initInfo.popupHeight}px)`);
 
   // Capture Tab 1 (General) Light & Dark
@@ -170,7 +170,7 @@ export async function run(ctx) {
   await realKey('End');
   await sleep(80);
   const afterEnd = await evalJs(`document.querySelector('[role="tab"][aria-selected="true"]')?.dataset?.tab`);
-  assert(afterHome === 'general' && afterEnd === 'uploader', `Home/End keys jump to first/last tab (home=${afterHome}, end=${afterEnd})`);
+  assert(afterHome === 'general' && afterEnd === 'background', `Home/End keys jump to first/last tab (home=${afterHome}, end=${afterEnd})`);
 
   return { ok: true, assertionsCount: assertions.length };
 }
