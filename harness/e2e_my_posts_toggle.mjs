@@ -104,9 +104,21 @@ export async function run(ctx) {
       label: document.querySelector('.baha_quicktool .bb-my-posts-btn .bb-btn-label')?.textContent.trim()
     };
   })()`);
-  assert(!landed.url.includes('s_author') && landed.url.includes(`sn=${anchor}`), `看全部 opens full thread at anchor floor (${landed.url})`);
+  assert(!landed.url.includes('s_author') && !/[?&]sn=/.test(landed.url) && /[?&]page=\d+/.test(landed.url) && landed.url.endsWith(`#${anchor}`), `看全部 opens canonical page URL with floor hash, no sn param (${landed.url})`);
   assert(landed.found && landed.top !== null && landed.top >= 0 && landed.top < 500, `Anchor floor ${anchor} is in view on full thread (top=${landed.top})`);
   assert(landed.label === '看我的文', `Button flips back to 看我的文 (${landed.label})`);
+
+  // Regression: native pager links echo the query string; they must not carry `sn`
+  // (server lets sn override page, so every page link bounced back to the same page).
+  const pagerLinks = await evalJs(`[...document.querySelectorAll('#BH-pagebtn a[href]')].map((a) => a.getAttribute('href'))`);
+  assert(pagerLinks.length > 0 && pagerLinks.every((h) => !/[?&]sn=/.test(h)), `Native pager links carry no sn (${pagerLinks.slice(0, 3).join(' | ')})`);
+  const page2Link = pagerLinks.find((h) => /[?&]page=2(&|$)/.test(h));
+  await cdp.send('Page.navigate', { url: new URL(page2Link, landed.url).href });
+  await sleep(3500);
+  const onPage2 = await evalJs(`({ url: location.href, pageNow: document.querySelector('#BH-pagebtn .pagenow')?.textContent?.trim(), hasAnchor: Boolean(document.getElementById('post_${anchor}')) })`);
+  assert(onPage2.pageNow === '2' && !onPage2.hasAnchor, `Switching page after 看全部 really lands on page 2 (${JSON.stringify(onPage2)})`);
+  await cdp.send('Runtime.evaluate', { expression: 'history.back()' });
+  await sleep(3500);
 
   // 5. Browser Back -> filtered view again
   await cdp.send('Runtime.evaluate', { expression: 'history.back()' });
@@ -114,18 +126,42 @@ export async function run(ctx) {
   const back = await btnState();
   assert(back.url.includes(`s_author=${ME}`) && back.label === '看全部', `Back button returns to filtered view (${back.url})`);
 
+  // 5b. Cross-page: a floor that lives on page 3 of the full thread
+  await navigate(`${threadUrl}&page=3`);
+  const p3 = await evalJs(`(() => {
+    const post = document.querySelector('.main-container__center section.c-section[id^="post_"]');
+    const handle = post?.querySelector('.bb-x-handle')?.textContent?.trim()?.replace(/^@/, '') ||
+      post?.querySelector('.c-post__header__author .userid')?.textContent?.trim() || '';
+    return { sn: post?.id.replace('post_', ''), author: handle };
+  })()`);
+  assert(p3.sn && p3.author, `Found page-3 floor and author (${JSON.stringify(p3)})`);
+  await navigate(`${threadUrl}&s_author=${encodeURIComponent(p3.author)}`);
+  await evalJs(`(() => {
+    const el = document.getElementById('post_${p3.sn}');
+    if (el) window.scrollTo(0, window.scrollY + el.getBoundingClientRect().top - 140);
+    return Boolean(el);
+  })()`);
+  await sleep(500);
+  const busyBefore = await evalJs(`document.querySelector('.baha_quicktool .bb-my-posts-btn').getAttribute('aria-busy')`);
+  await realClick('.baha_quicktool .bb-my-posts-btn', { scrollIntoView: false });
+  await sleep(60);
+  const midNav = await evalJs(`({ busy: document.querySelector('.baha_quicktool .bb-my-posts-btn')?.getAttribute('aria-busy'), label: document.querySelector('.baha_quicktool .bb-my-posts-btn .bb-btn-label')?.textContent })`).catch(() => ({ busy: 'navigated', label: '' }));
+  // Rapid repeat click while resolving must not start a second navigation.
+  await realClick('.baha_quicktool .bb-my-posts-btn', { scrollIntoView: false }).catch(() => {});
+  await sleep(4500);
+  const cross = await evalJs(`(() => {
+    const el = document.getElementById('post_${p3.sn}');
+    return { url: location.href, pageNow: document.querySelector('#BH-pagebtn .pagenow')?.textContent?.trim(), top: el ? Math.round(el.getBoundingClientRect().top) : null };
+  })()`);
+  assert(busyBefore === null && (midNav.busy === 'true' || midNav.busy === 'navigated'), `Shows busy state while resolving page (${JSON.stringify(midNav)})`);
+  assert(cross.pageNow === '3' && /[?&]page=3(&|$)/.test(cross.url) && cross.url.endsWith(`#${p3.sn}`), `Cross-page 看全部 lands on page 3 (${cross.url})`);
+  assert(cross.top !== null && cross.top >= 0 && cross.top < 500, `Page-3 floor is in view (top=${cross.top})`);
+
   // 6. Someone else's filter
   await navigate(`${threadUrl}&s_author=${OTHER}`);
   const other = await btnState();
   assert(other.exists && other.label === '看全部' && other.active && other.title.includes(OTHER), `Other author filter offers 看全部 (${other.title})`);
-  assert(!other.href.includes('s_author'), `看全部 drops the author filter (${other.href})`);
-
-  // Rapid repeated pointer interaction keeps a valid href (refresh handlers are idempotent)
-  for (let i = 0; i < 5; i++) {
-    await cdp.send('Runtime.evaluate', { expression: `document.querySelector('.baha_quicktool .bb-my-posts-btn').dispatchEvent(new PointerEvent('pointerdown'))` });
-  }
-  const stable = await btnState();
-  assert(/^https:\/\/forum\.gamer\.com\.tw\/C\.php\?bsn=\d+&snA=\d+(&sn=\d+)?$/.test(stable.href), `Href stays well-formed after repeated interaction (${stable.href})`);
+  assert(/^https:\/\/forum\.gamer\.com\.tw\/C\.php\?bsn=\d+&snA=\d+$/.test(other.href), `Middle-click fallback href is the plain thread URL without s_author/sn (${other.href})`);
 
   await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: cookieScript });
   return { ok: true, assertions };

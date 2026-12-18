@@ -145,16 +145,28 @@
       return lastAbove;
     }
 
-    // C.php?sn=<post> opens the full thread on the page containing that post (verified live;
-    // `to=` lands on the right page but jumps to the bottom, `gothis` does not cross pages).
-    function buildAllPostsUrl() {
+    function buildThreadUrl(extraParams = {}, hash = '') {
       const { bsn, snA, subbsn } = readThreadIds();
       if (!bsn || !snA) return '';
-      const params = new URLSearchParams({ bsn, snA });
+      const params = new URLSearchParams();
+      for (const [key, val] of Object.entries(extraParams)) params.set(key, val);
+      params.set('bsn', bsn);
+      params.set('snA', snA);
       if (subbsn) params.set('subbsn', subbsn);
-      const sn = findAnchorPostSn();
-      if (/^\d+$/.test(sn)) params.set('sn', sn);
-      return `https://forum.gamer.com.tw/C.php?${params.toString()}`;
+      return `https://forum.gamer.com.tw/C.php?${params.toString()}${hash ? `#${hash}` : ''}`;
+    }
+
+    // Resolve which full-thread page holds a floor. C.php?sn=<post> renders that page (verified
+    // live: `to=` jumps to the page bottom, `gothis` does not cross pages), but `sn` must not stay
+    // in the address bar: native pager links echo every query param and the server lets `sn`
+    // override `page`, so every page link would bounce back to the same page.
+    async function resolveFullThreadPage(sn) {
+      const res = await fetch(buildThreadUrl({ sn }), { credentials: 'include', cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      if (!doc.getElementById(`post_${sn}`)) throw new Error('floor not found');
+      const page = parseInt(doc.querySelector('#BH-pagebtn .pagenow')?.textContent?.trim() || '1', 10);
+      return Number.isFinite(page) && page > 0 ? page : 1;
     }
 
     function applyMyPostsBtnState(btn, userId, jumpToLastFloor) {
@@ -171,7 +183,7 @@
 
     const myUserId = resolveMyUserId();
     const filterAuthor = (new URLSearchParams(location.search).get('s_author') || '').trim();
-    const canToggle = filterAuthor ? Boolean(buildAllPostsUrl()) : Boolean(buildMyPostsUrl(myUserId, true));
+    const canToggle = filterAuthor ? Boolean(buildThreadUrl()) : Boolean(buildMyPostsUrl(myUserId, true));
     if (canToggle && !quickTool.querySelector('.bb-my-posts-btn')) {
       const myPostsBtn = document.createElement('a');
       myPostsBtn.className = 'quicktool iconbtn bb-my-posts-btn';
@@ -187,15 +199,27 @@
         myPostsBtn.classList.add('bb-my-posts-active');
         myPostsBtn.setAttribute('aria-pressed', 'true');
         myPostsBtn.setAttribute('title', isMine ? '看全部（目前只顯示我的文）' : `看全部（目前只顯示 ${filterAuthor} 的文）`);
-        // Resolve the anchor floor at interaction time (also covers middle-click / Ctrl+click).
-        const refreshAllHref = () => {
-          const url = buildAllPostsUrl();
-          if (url) myPostsBtn.href = url;
-        };
-        refreshAllHref();
-        myPostsBtn.addEventListener('pointerdown', refreshAllHref);
-        myPostsBtn.addEventListener('focus', refreshAllHref);
-        myPostsBtn.addEventListener('click', refreshAllHref);
+        // Middle-click / Ctrl+click fall back to the plain thread URL (never carries `sn`).
+        myPostsBtn.href = buildThreadUrl();
+        const labelEl = myPostsBtn.querySelector('.bb-btn-label');
+        let navigating = false;
+        myPostsBtn.addEventListener('click', async (e) => {
+          if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          if (navigating) return;
+          navigating = true;
+          myPostsBtn.setAttribute('aria-busy', 'true');
+          if (labelEl) labelEl.textContent = '前往中…';
+          const sn = findAnchorPostSn();
+          let target = buildThreadUrl();
+          if (/^\d+$/.test(sn)) {
+            try {
+              const page = await resolveFullThreadPage(sn);
+              target = buildThreadUrl({ page: String(page) }, sn);
+            } catch (_) {}
+          }
+          location.assign(target);
+        });
       } else {
         myPostsBtn.setAttribute('aria-pressed', 'false');
         applyMyPostsBtnState(myPostsBtn, myUserId, true);
